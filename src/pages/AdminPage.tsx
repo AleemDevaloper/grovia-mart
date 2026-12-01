@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowRight, BarChart3, CircleDollarSign, ClipboardList, Clock3, Download, ExternalLink, Eye, Gift, Image, LogOut, MapPin, Menu, Package, Pencil, Plus, Search, Settings as SettingsIcon, ShieldAlert, Star, Tag, TicketPercent, Users, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BarChart3, CircleDollarSign, ClipboardList, Clock3, Download, ExternalLink, Eye, Gift, Image, LogOut, MapPin, Menu, Package, Pencil, Plus, Search, Settings as SettingsIcon, ShieldAlert, Star, Tag, TicketPercent, Trash2, Users, X } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { notify } from '../lib/toast'
@@ -14,7 +14,7 @@ import { LoyaltyAdmin } from './LoyaltyAdmin'
 import { SiteEditor } from './SiteEditor'
 import { publicAssetUrl } from '../utils/publicAssetUrl'
 
-type Module = 'Overview' | 'Orders' | 'Products' | 'Customers' | 'Reviews' | 'Loyalty' | 'Site editor' | AdminOperationsModule
+type Module = 'Overview' | 'Orders' | 'Products' | 'Customers' | 'Reviews' | 'Loyalty' | 'Site editor' | 'Trash' | AdminOperationsModule
 const nextOrderStatuses: Record<OrderStatus, OrderStatus[]> = {
   pending: ['confirmed', 'cancelled'],
   confirmed: ['processing', 'cancelled'],
@@ -43,6 +43,7 @@ const moduleSlugs: Record<Module, string> = {
   Reviews: 'reviews',
   Loyalty: 'loyalty',
   'Site editor': 'site-editor',
+  Trash: 'trash',
   Categories: 'categories',
   Coupons: 'coupons',
   Banners: 'banners',
@@ -74,6 +75,7 @@ const navigation = [
   ['Orders', ClipboardList],
   ['Products', Package],
   ['Categories', Tag],
+  ['Trash', Trash2],
   ['Customers', Users],
   ['Reviews', Star],
   ['Loyalty', Gift],
@@ -92,6 +94,7 @@ const moduleRoles: Record<Module, Role[]> = {
   Orders: ['super_admin', 'store_admin', 'order_manager', 'customer_support'],
   Products: ['super_admin', 'store_admin', 'product_manager', 'inventory_manager'],
   Categories: ['super_admin', 'store_admin', 'product_manager'],
+  Trash: ['super_admin', 'store_admin', 'product_manager'],
   Customers: ['super_admin', 'store_admin', 'customer_support'],
   Reviews: ['super_admin', 'store_admin', 'customer_support'],
   Loyalty: ['super_admin'],
@@ -272,6 +275,11 @@ export function AdminPage() {
     }),
     enabled: !loading && isStaff && module === 'Reviews',
   })
+  const trashQuery = useQuery({
+    queryKey: ['admin-trash'],
+    queryFn: api.admin.trash,
+    enabled: !loading && isStaff && module === 'Trash',
+  })
   const visibleNavigation = navigation.filter(([label]) => label === 'Overview' || moduleRoles[label].includes(user?.role ?? 'customer'))
 
   const orders = ordersQuery.data?.data ?? []
@@ -279,6 +287,8 @@ export function AdminPage() {
   const categories = categoriesQuery.data?.data ?? []
   const customers = customersQuery.data?.data ?? []
   const reviews = reviewsQuery.data?.data ?? []
+  const trashedProducts = trashQuery.data?.products ?? []
+  const trashedCategories = trashQuery.data?.categories ?? []
 
   if (loading) return <main className="admin-loading">Loading your secure workspace…</main>
   if (!user || !isStaff) {
@@ -323,6 +333,7 @@ export function AdminPage() {
     categoriesQuery.error,
     module === 'Customers' ? customersQuery.error : null,
     module === 'Reviews' ? reviewsQuery.error : null,
+    module === 'Trash' ? trashQuery.error : null,
   ].filter(Boolean)
 
   const updateOrderStatus = async (order: Order, status: string, note?: string) => {
@@ -534,6 +545,70 @@ export function AdminPage() {
     }
   }
 
+  const refreshCatalogAndTrash = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['admin-products'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin-categories'] }),
+      queryClient.invalidateQueries({ queryKey: ['admin-trash'] }),
+      queryClient.invalidateQueries({ queryKey: ['products'] }),
+      queryClient.invalidateQueries({ queryKey: ['categories'] }),
+      queryClient.invalidateQueries({ queryKey: ['home'] }),
+    ])
+  }
+
+  const moveProductToTrash = async (product: Product) => {
+    if (!window.confirm(`Move “${product.name}” to trash? You can restore it later.`)) return
+    try {
+      await api.admin.deleteProduct(product.id)
+      await refreshCatalogAndTrash()
+      notify('Product moved to trash.')
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The product could not be moved to trash.')
+    }
+  }
+
+  const restoreTrashedProduct = async (id: number) => {
+    try {
+      await api.admin.restoreTrashedProduct(id)
+      await refreshCatalogAndTrash()
+      notify('Product restored.')
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The product could not be restored.')
+    }
+  }
+
+  const permanentlyDeleteTrashedProduct = async (id: number) => {
+    if (!window.confirm('Permanently delete this product and its image/variant records? This cannot be undone.')) return
+    try {
+      await api.admin.permanentlyDeleteTrashedProduct(id)
+      await refreshCatalogAndTrash()
+      notify('Product permanently deleted.')
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The product could not be permanently deleted.')
+    }
+  }
+
+  const restoreTrashedCategory = async (id: number) => {
+    try {
+      await api.admin.restoreTrashedCategory(id)
+      await refreshCatalogAndTrash()
+      notify('Category restored.')
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The category could not be restored.')
+    }
+  }
+
+  const permanentlyDeleteTrashedCategory = async (id: number) => {
+    if (!window.confirm('Permanently delete this category? This cannot be undone.')) return
+    try {
+      await api.admin.permanentlyDeleteTrashedCategory(id)
+      await refreshCatalogAndTrash()
+      notify('Category permanently deleted.')
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'The category could not be permanently deleted.')
+    }
+  }
+
   const moderateReview = async (review: Review, isApproved: boolean) => {
     setActionError('')
     try {
@@ -652,10 +727,29 @@ export function AdminPage() {
                 else if (!Number.isInteger(stock) || stock < 0) event.currentTarget.value = String(product.stockQuantity)
               }} aria-label={`Stock for ${product.name}`} /><small className={`admin-stock-status ${product.stockQuantity === 0 ? 'is-out' : product.stockQuantity <= (product.lowStockThreshold ?? 5) ? 'is-low' : 'is-available'}`}>{product.stockQuantity === 0 ? 'Out of stock' : product.stockQuantity <= (product.lowStockThreshold ?? 5) ? 'Low stock' : 'In stock'}</small></td>
               <td><button className={`status-pill ${(product.isActive ?? product.inStock) ? 'delivered' : 'cancelled'} admin-status-button`} type="button" onClick={() => void updateProduct(product, { is_active: !(product.isActive ?? product.inStock) })}>{(product.isActive ?? product.inStock) ? 'Active' : 'Hidden'}</button></td>
-              <td><button className="admin-edit-button" type="button" onClick={() => openProductEditor(product)}><Pencil size={14} /> Edit</button></td>
+              <td><div className="admin-resource-actions"><button className="admin-edit-button" type="button" onClick={() => openProductEditor(product)} aria-label={`Edit ${product.name}`}><Pencil size={14} /> Edit</button><button type="button" onClick={() => void moveProductToTrash(product)} aria-label={`Move ${product.name} to trash`}><Trash2 size={14} /></button></div></td>
             </tr>
           ))}</tbody></table></div>
           <AdminTablePagination totalItems={productsQuery.data?.meta.total ?? 0} currentPage={productPage} pageSize={productPageSize} onPageChange={setProductPage} onPageSizeChange={(size) => { setProductPageSize(size); setProductPage(1) }} />
+        </section>}
+
+        {module === 'Trash' && <section className="admin-trash">
+          <section className="admin-table-card">
+            <div className="admin-table-title"><div><h2>Deleted products</h2><p>{trashedProducts.length} product(s) in trash. Restore them or permanently delete them.</p></div></div>
+            {trashQuery.isLoading ? <p className="admin-empty">Loading trash…</p> : trashedProducts.length === 0 ? <p className="admin-empty">No deleted products.</p> : (
+              <div className="admin-table-scroll"><table><thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Deleted</th><th>Actions</th></tr></thead><tbody>{trashedProducts.map((product) => (
+                <tr key={product.id}><td><strong>{product.name}</strong></td><td>{product.category.name}</td><td>Rs. {product.price.toLocaleString('en-PK')}</td><td>{product.deletedAt ? new Date(product.deletedAt).toLocaleDateString('en-PK') : '—'}</td><td><div className="admin-resource-actions"><button type="button" onClick={() => void restoreTrashedProduct(product.id)}>Restore</button><button type="button" onClick={() => void permanentlyDeleteTrashedProduct(product.id)} aria-label={`Permanently delete ${product.name}`}><Trash2 size={14} /></button></div></td></tr>
+              ))}</tbody></table></div>
+            )}
+          </section>
+          <section className="admin-table-card">
+            <div className="admin-table-title"><div><h2>Deleted categories</h2><p>{trashedCategories.length} category(ies) in trash. Categories with products must have those products permanently deleted first.</p></div></div>
+            {trashQuery.isLoading ? <p className="admin-empty">Loading trash…</p> : trashedCategories.length === 0 ? <p className="admin-empty">No deleted categories.</p> : (
+              <div className="admin-table-scroll"><table><thead><tr><th>Category</th><th>Products (including trashed)</th><th>Deleted</th><th>Actions</th></tr></thead><tbody>{trashedCategories.map((category) => (
+                <tr key={category.id}><td><strong>{category.name}</strong></td><td>{category.productsCount}</td><td>{category.deletedAt ? new Date(category.deletedAt).toLocaleDateString('en-PK') : '—'}</td><td><div className="admin-resource-actions"><button type="button" onClick={() => void restoreTrashedCategory(category.id)}>Restore</button><button type="button" onClick={() => void permanentlyDeleteTrashedCategory(category.id)} aria-label={`Permanently delete ${category.name}`} disabled={category.productsCount > 0}><Trash2 size={14} /></button></div></td></tr>
+              ))}</tbody></table></div>
+            )}
+          </section>
         </section>}
 
         {module === 'Customers' && <section className="admin-table-card"><div className="admin-table-title"><div><h2>Customers</h2><p>Customer accounts and order activity</p></div></div>
@@ -840,7 +934,7 @@ export function AdminPage() {
 }
 
 function isAdminOperationsModule(module: Module): module is AdminOperationsModule {
-  return !['Overview', 'Orders', 'Products', 'Customers', 'Reviews', 'Loyalty', 'Site editor'].includes(module)
+  return !['Overview', 'Orders', 'Products', 'Customers', 'Reviews', 'Loyalty', 'Site editor', 'Trash'].includes(module)
 }
 
 function moduleFromPath(pathname: string): Module {

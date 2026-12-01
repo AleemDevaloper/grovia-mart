@@ -35,6 +35,7 @@ import type {
   SiteContent,
   StorefrontSettings,
   StaffMember,
+  TrashPayload,
   User,
 } from '../types'
 
@@ -432,6 +433,11 @@ export const api = {
     updateCategory: (id: number, input: Partial<CategoryInput>) =>
       request<{ category: Category }>(`/admin/categories/${id}`, { method: 'PUT', body: input }),
     deleteCategory: (id: number) => request<{ message: string }>(`/admin/categories/${id}`, { method: 'DELETE' }),
+    trash: () => request<TrashPayload>('/admin/trash'),
+    restoreTrashedProduct: (id: number) => request<{ message: string }>(`/admin/trash/products/${id}/restore`, { method: 'POST' }),
+    permanentlyDeleteTrashedProduct: (id: number) => request<{ message: string }>(`/admin/trash/products/${id}`, { method: 'DELETE' }),
+    restoreTrashedCategory: (id: number) => request<{ message: string }>(`/admin/trash/categories/${id}/restore`, { method: 'POST' }),
+    permanentlyDeleteTrashedCategory: (id: number) => request<{ message: string }>(`/admin/trash/categories/${id}`, { method: 'DELETE' }),
     customers: (params: { q?: string; per_page?: AdminPageSize; page?: number } = {}) =>
       request<{ data: AdminCustomer[]; meta: ProductListPayload['meta'] }>(`/admin/customers${query(params)}`),
     toggleCustomer: (id: number, isActive: boolean) =>

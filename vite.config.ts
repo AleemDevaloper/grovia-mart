@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
-    base: './',
+    base: mode === 'production' ? '/' : './',
     plugins: [react()],
   }
 })

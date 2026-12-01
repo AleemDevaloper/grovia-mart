@@ -281,7 +281,10 @@ export function AdminOperations({ module, search }: { module: AdminOperationsMod
   }
 
   const removeRecord = async (id: number) => {
-    if (!window.confirm(`Permanently remove this ${module.toLowerCase()} record?`)) return
+    const removingCategory = module === 'Categories'
+    if (!window.confirm(removingCategory
+      ? 'Move this category to trash? You can restore it later.'
+      : `Permanently remove this ${module.toLowerCase()} record?`)) return
     setError('')
     try {
       switch (module) {
@@ -294,7 +297,7 @@ export function AdminOperations({ module, search }: { module: AdminOperationsMod
         default: return
       }
       await invalidate()
-      notify(`${moduleNoun(module)} removed.`)
+      notify(removingCategory ? 'Category moved to trash.' : `${moduleNoun(module)} removed.`)
     } catch (removeError) {
       setError(removeError instanceof Error ? removeError.message : 'The record could not be removed.')
     }

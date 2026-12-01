@@ -63,6 +63,14 @@ export type Product = {
   createdAt: string
 }
 
+export type TrashPayload = {
+  products: Array<Product & { deletedAt: string | null }>
+  categories: Array<Pick<Category, 'id' | 'name' | 'slug' | 'image'> & {
+    productsCount: number
+    deletedAt: string | null
+  }>
+}
+
 export type Variant = {
   id?: number
   label: string
