@@ -410,7 +410,7 @@ export function HomePage() {
                     <Link to={`/shop?category=${encodeURIComponent(category.slug)}`} className="cat-card" style={{ animationDelay: `${index * 40}ms` }}>
                       <div className="cat-card__media" style={{ background: category.accent ?? undefined }}>
                         <img src={publicAssetUrl(category.image ?? '/assets/editorial/market-basket.jpg')} alt={category.name} loading="lazy" decoding="async" onError={handleImageFallback} />
-                        <span className="cat-card__arrow"><ArrowUpRight size={13} /></span>
+                        <span className="cat-card__arrow"><ArrowRight size={13} /></span>
                       </div>
                       <div><strong>{category.name}</strong><span>{category.productCount ?? category.count ?? 0} products</span></div>
                     </Link>

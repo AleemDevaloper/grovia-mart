@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { BadgePercent, ChevronDown, Leaf, PackageCheck, SlidersHorizontal, X } from 'lucide-react'
+import { BadgePercent, Leaf, PackageCheck, SlidersHorizontal, X } from 'lucide-react'
 import { useCategories, useProducts } from '../hooks/useCatalog'
 import { ProductCard } from '../components/ProductCard'
 import { Reveal } from '../components/Reveal'
@@ -131,7 +131,6 @@ export function ShopPage() {
               <option value="rating">Top rated</option>
               <option value="name_asc">Name</option>
             </select>
-            <ChevronDown size={14} />
           </label>
         </div>
       </div>

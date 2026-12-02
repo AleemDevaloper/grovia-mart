@@ -3617,7 +3617,7 @@
 .shop-toolbar label {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(140px, 1fr) 14px;
+  grid-template-columns: auto minmax(140px, 1fr);
   align-items: center;
   gap: 9px;
   color: var(--muted);
@@ -3633,11 +3633,6 @@
   background: var(--paper);
   color: var(--ink);
   font: inherit;
-}
-
-.shop-toolbar label svg {
-  margin-left: -32px;
-  pointer-events: none;
 }
 
 .filter-toggle {
@@ -6653,7 +6648,7 @@
     margin-bottom: 20px;
   }
   .shop-toolbar label {
-    grid-template-columns: auto minmax(0, 1fr) 14px;
+    grid-template-columns: auto minmax(0, 1fr);
     flex: 1;
   }
   .shop-toolbar select {

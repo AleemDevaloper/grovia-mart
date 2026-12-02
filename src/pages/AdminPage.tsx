@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowRight, BarChart3, CircleDollarSign, ClipboardList, Clock3, Download, ExternalLink, Eye, Gift, Image, LogOut, MapPin, Menu, Package, Pencil, Plus, Search, Settings as SettingsIcon, ShieldAlert, Star, Tag, TicketPercent, Trash2, Users, X } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BarChart3, CircleDollarSign, ClipboardList, Clock3, Download, ExternalLink, Eye, Gift, Image, LayoutGrid, List, LogOut, MapPin, Menu, Package, Pencil, Plus, Search, Settings as SettingsIcon, ShieldAlert, Star, Tag, TicketPercent, Trash2, Users, X } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 import { notify } from '../lib/toast'
@@ -13,6 +13,7 @@ import { AdminOperations, type AdminOperationsModule } from './AdminOperations'
 import { LoyaltyAdmin } from './LoyaltyAdmin'
 import { SiteEditor } from './SiteEditor'
 import { publicAssetUrl } from '../utils/publicAssetUrl'
+import { handleImageFallback } from '../utils/imageFallback'
 
 type Module = 'Overview' | 'Orders' | 'Products' | 'Customers' | 'Reviews' | 'Loyalty' | 'Site editor' | 'Trash' | AdminOperationsModule
 const nextOrderStatuses: Record<OrderStatus, OrderStatus[]> = {
@@ -170,6 +171,7 @@ export function AdminPage() {
   const [selectedImages, setSelectedImages] = useState<File[]>([])
   const [productPage, setProductPage] = useState(1)
   const [productPageSize, setProductPageSize] = useState<AdminPageSize>(10)
+  const [productView, setProductView] = useState<'list' | 'cards'>('list')
   const [productFilters, setProductFilters] = useState({ category: 'all', status: 'all', stock: 'all' })
   const [orderPage, setOrderPage] = useState(1)
   const [orderPageSize, setOrderPageSize] = useState<AdminPageSize>(10)
@@ -710,14 +712,24 @@ export function AdminPage() {
         </section>}
 
         {module === 'Products' && <section className="admin-table-card">
-          <div className="admin-table-title"><div><h2>Products</h2><p>Inventory and catalog management · {productsQuery.data?.meta.total ?? 0} products</p></div><button className="admin-add-button" type="button" onClick={() => openProductEditor()}><Plus size={15} /> Add product</button></div>
+          <div className="admin-table-title admin-products-title">
+            <div><h2>Products</h2><p>Inventory and catalog management · {productsQuery.data?.meta.total ?? 0} products</p></div>
+            <div className="admin-products-title__actions">
+              <div className="admin-products-view-toggle" role="group" aria-label="Product layout">
+                <button type="button" aria-pressed={productView === 'list'} onClick={() => setProductView('list')}><List size={14} /> List</button>
+                <button type="button" aria-pressed={productView === 'cards'} onClick={() => setProductView('cards')}><LayoutGrid size={14} /> Cards</button>
+              </div>
+              <button className="admin-add-button" type="button" onClick={() => openProductEditor()}><Plus size={15} /> Add product</button>
+            </div>
+          </div>
           <label className="admin-products-search"><Search size={15} /><input value={search} onChange={(event) => updateSearch(event.target.value)} placeholder="Search name, brand, category or SKU..." /></label>
           <div className="admin-product-filters">
             <label>Category<select value={productFilters.category} onChange={(event) => { setProductFilters((current) => ({ ...current, category: event.target.value })); setProductPage(1) }}><option value="all">All categories</option>{categories.map((category) => <option value={category.slug} key={category.id}>{category.name}</option>)}</select></label>
             <label>Visibility<select value={productFilters.status} onChange={(event) => { setProductFilters((current) => ({ ...current, status: event.target.value })); setProductPage(1) }}><option value="all">All products</option><option value="active">Active</option><option value="inactive">Hidden</option></select></label>
             <label>Stock<select value={productFilters.stock} onChange={(event) => { setProductFilters((current) => ({ ...current, stock: event.target.value })); setProductPage(1) }}><option value="all">All stock</option><option value="in_stock">In stock</option><option value="low_stock">Low stock</option><option value="out_of_stock">Out of stock</option></select></label>
           </div>
-          <div className="admin-table-scroll"><table><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Visibility</th><th>Actions</th></tr></thead><tbody>{visibleProducts.map((product) => (
+          {visibleProducts.length === 0 ? <p className="admin-empty">No products match these filters.</p> : productView === 'list' ? (
+            <div className="admin-table-scroll"><table><thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Visibility</th><th>Actions</th></tr></thead><tbody>{visibleProducts.map((product) => (
             <tr key={product.id}>
               <td><strong>{product.name}</strong><small className="admin-table-subtext">{product.category.name}</small></td>
               <td>Rs. {product.price.toLocaleString('en-PK')}</td>
@@ -730,6 +742,52 @@ export function AdminPage() {
               <td><div className="admin-resource-actions"><button className="admin-edit-button" type="button" onClick={() => openProductEditor(product)} aria-label={`Edit ${product.name}`}><Pencil size={14} /> Edit</button><button type="button" onClick={() => void moveProductToTrash(product)} aria-label={`Move ${product.name} to trash`}><Trash2 size={14} /></button></div></td>
             </tr>
           ))}</tbody></table></div>
+          ) : (
+            <div className="admin-product-cards">
+              {visibleProducts.map((product) => {
+                const active = product.isActive ?? product.inStock
+                const stockStatus = product.stockQuantity === 0
+                  ? 'Out of stock'
+                  : product.stockQuantity <= (product.lowStockThreshold ?? 5)
+                    ? 'Low stock'
+                    : 'In stock'
+                const stockStatusClass = product.stockQuantity === 0
+                  ? 'is-out'
+                  : product.stockQuantity <= (product.lowStockThreshold ?? 5)
+                    ? 'is-low'
+                    : 'is-available'
+
+                return <article className="admin-product-card" key={product.id}>
+                  <div className="admin-product-card__image">
+                    <img src={publicAssetUrl(product.image)} alt="" loading="lazy" decoding="async" onError={handleImageFallback} />
+                  </div>
+                  <div className="admin-product-card__body">
+                    <p className="admin-product-card__category">{product.category.name}</p>
+                    <h3>{product.name}</h3>
+                    <p className="admin-product-card__price">Rs. {product.price.toLocaleString('en-PK')}</p>
+                    <div className="admin-product-card__inventory">
+                      <label className="admin-product-card__stock">
+                        <span>Stock</span>
+                        <input className="stock-input" type="number" min="0" defaultValue={product.stockQuantity} onBlur={(event) => {
+                          const stock = Number(event.target.value)
+                          if (Number.isInteger(stock) && stock >= 0 && stock !== product.stockQuantity) void updateProduct(product, { stock_quantity: stock })
+                          else if (!Number.isInteger(stock) || stock < 0) event.currentTarget.value = String(product.stockQuantity)
+                        }} aria-label={`Stock for ${product.name}`} />
+                      </label>
+                      <span className={`admin-stock-status ${stockStatusClass}`}>{stockStatus}</span>
+                    </div>
+                    <div className="admin-product-card__actions">
+                      <button className={`status-pill ${active ? 'delivered' : 'cancelled'} admin-status-button`} type="button" onClick={() => void updateProduct(product, { is_active: !active })}>{active ? 'Active' : 'Hidden'}</button>
+                      <div className="admin-resource-actions">
+                        <button className="admin-edit-button" type="button" onClick={() => openProductEditor(product)} aria-label={`Edit ${product.name}`}><Pencil size={14} /> Edit</button>
+                        <button type="button" onClick={() => void moveProductToTrash(product)} aria-label={`Move ${product.name} to trash`}><Trash2 size={14} /></button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              })}
+            </div>
+          )}
           <AdminTablePagination totalItems={productsQuery.data?.meta.total ?? 0} currentPage={productPage} pageSize={productPageSize} onPageChange={setProductPage} onPageSizeChange={(size) => { setProductPageSize(size); setProductPage(1) }} />
         </section>}
 
