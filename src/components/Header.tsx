@@ -362,9 +362,9 @@ export function Header() {
                 {category.name}
               </Link>
             ))}
-            <Link to="/shop?discount=true" className="nav-link">Offers</Link>
-            <Link to="/delivery" className={`nav-link ${isActive('/delivery') ? 'is-active' : ''}`}>Delivery</Link>
-            <Link to="/about" className={`nav-link ${isActive('/about') ? 'is-active' : ''}`}>Our story</Link>
+            <Link to="/shop?discount=true" className="nav-link nav-link--offers">Offers</Link>
+            <Link to="/delivery" className={`nav-link nav-link--delivery ${isActive('/delivery') ? 'is-active' : ''}`}>Delivery</Link>
+            <Link to="/about" className={`nav-link nav-link--story ${isActive('/about') ? 'is-active' : ''}`}>Our story</Link>
           </nav>
 
           <div className="header-tools">

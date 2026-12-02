@@ -118,7 +118,12 @@ export function ShopPage() {
           </button>
           <label>
             <span>Sort by</span>
-            <select value={sort} onChange={(event) => updateParams({ sort: event.target.value })}>
+            <select
+              className="shop-sort-select"
+              aria-label="Sort products"
+              value={sort}
+              onChange={(event) => updateParams({ sort: event.target.value })}
+            >
               <option value="featured">Featured</option>
               <option value="newest">Newest</option>
               <option value="price-low">Price: Low to high</option>
