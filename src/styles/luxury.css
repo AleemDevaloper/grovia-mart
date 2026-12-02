@@ -646,6 +646,80 @@ p {
   transform: translateY(-1px);
 }
 
+.search-suggestions {
+  display: grid;
+  max-height: min(52vh, 390px);
+  overflow: auto;
+  padding-top: 12px;
+}
+
+.search-suggestions__status {
+  margin: 0;
+  padding: 14px 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.search-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--hair);
+  border-radius: 10px;
+  transition: background 0.2s;
+}
+
+.search-suggestion:hover,
+.search-suggestion.is-active {
+  background: var(--ivory-2);
+}
+
+.search-suggestion img {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 9px;
+  object-fit: cover;
+  background: var(--cream-2);
+}
+
+.search-suggestion > span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.search-suggestion strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search-suggestion small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.search-suggestion > b {
+  color: var(--forest);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.search-suggestion--category {
+  padding: 12px;
+}
+
+.search-suggestion--category svg {
+  color: var(--gold-ink);
+}
+
 .mobile-nav__panel {
   background: var(--ivory);
   border-right: 1px solid var(--hair);
@@ -923,6 +997,81 @@ p {
   color: var(--green);
   font-size: 12px;
   font-weight: 600;
+}
+
+.location-zone-fields {
+  display: grid;
+  gap: 11px;
+  margin: 16px 0;
+}
+
+.location-zone-fields label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.location-zone-fields select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid var(--hair);
+  border-radius: 11px;
+  background: var(--ivory);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.location-zone-fields select:focus-visible {
+  outline: 2px solid var(--gold-line);
+  outline-offset: 2px;
+}
+
+.location-zone-status {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ivory-2);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.location-zone-status.is-available {
+  background: rgba(28, 91, 61, 0.07);
+  color: var(--green);
+}
+
+.location-guide__error,
+.cart-drawer__ship-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.location-guide__error {
+  padding: 12px;
+  border-radius: 11px;
+  background: var(--red-soft);
+  color: var(--red);
+  font-size: 12px;
+}
+
+.location-guide__error button,
+.cart-drawer__ship-actions button {
+  border: 0;
+  background: transparent;
+  color: var(--forest);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .location-guide__clear {
@@ -1460,6 +1609,12 @@ p {
   color: var(--muted);
 }
 
+.product-card__stock-note {
+  color: var(--gold-ink);
+  font-size: 10px;
+  font-weight: 600;
+}
+
 .product-card__rating {
   font-size: 10.5px;
   letter-spacing: 0.02em;
@@ -1506,6 +1661,50 @@ p {
   border-color: var(--gold);
   color: var(--ink);
   animation: grovia-added-pop 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.product-card__quantity {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 96px;
+  height: 38px;
+  padding: 3px;
+  border: 1px solid var(--forest);
+  border-radius: 999px;
+  background: var(--forest);
+  color: #f4ead6;
+}
+
+.product-card__quantity button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.product-card__quantity button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.product-card__quantity button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.product-card__quantity span {
+  min-width: 18px;
+  color: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 @keyframes grovia-added-pop {
@@ -2503,6 +2702,84 @@ p {
   box-shadow: 0 0 0 3px rgba(166, 132, 86, 0.15);
 }
 
+.price-range-form {
+  display: grid;
+  gap: 9px;
+}
+
+.price-range-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.price-range-actions button {
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: var(--ivory);
+  color: var(--forest);
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.price-range-actions button[type="submit"] {
+  border-color: var(--forest);
+  background: var(--forest);
+  color: var(--gold-on-dark);
+}
+
+.price-range-error {
+  margin: 0;
+  color: var(--red);
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.active-filter-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 15px;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.active-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 9px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: var(--ivory);
+  color: var(--forest);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.active-filter-chip:hover {
+  border-color: var(--gold-line);
+  background: var(--ivory-2);
+}
+
+.active-filter-clear {
+  padding: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
 .preference-option {
   border-radius: 14px;
   border-color: var(--hair);
@@ -2931,6 +3208,11 @@ p {
   letter-spacing: 0.02em;
   color: var(--muted);
   margin-bottom: 10px;
+}
+
+.cart-drawer__ship-actions {
+  justify-content: flex-start;
+  margin-top: 8px;
 }
 
 .cart-drawer__ship strong {

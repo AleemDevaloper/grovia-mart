@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { BadgePercent, ChevronDown, Leaf, PackageCheck, SlidersHorizontal, X } from 'lucide-react'
 import { useCategories, useProducts } from '../hooks/useCatalog'
@@ -14,6 +14,12 @@ export function ShopPage() {
   const page = Math.max(1, Number(params.get('page')) || 1)
   const minPrice = params.get('min_price') ?? ''
   const maxPrice = params.get('max_price') ?? ''
+  const priceRangeKey = `${minPrice}\u0000${maxPrice}`
+  const [priceDraftState, setPriceDraftState] = useState({ key: priceRangeKey, min: minPrice, max: maxPrice })
+  const priceDraft = priceDraftState.key === priceRangeKey
+    ? priceDraftState
+    : { key: priceRangeKey, min: minPrice, max: maxPrice }
+  const [priceError, setPriceError] = useState('')
   const inStockOnly = params.get('in_stock') === 'true'
   const organic = params.get('organic') === 'true'
   const discount = params.get('discount') === 'true'
@@ -56,6 +62,37 @@ export function ShopPage() {
     if (!category) return 'Shop the market'
     return categories.find((item) => item.slug === category || item.name === category)?.name ?? category
   }, [categories, category, query])
+
+  const applyPriceRange = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const min = priceDraft.min.trim()
+    const max = priceDraft.max.trim()
+    const minimum = min ? Number(min) : null
+    const maximum = max ? Number(max) : null
+    if ((minimum !== null && (!Number.isFinite(minimum) || minimum < 0))
+      || (maximum !== null && (!Number.isFinite(maximum) || maximum < 0))) {
+      setPriceError('Enter a valid non-negative price.')
+      return
+    }
+    if (minimum !== null && maximum !== null && minimum > maximum) {
+      setPriceError('Minimum price cannot be higher than maximum price.')
+      return
+    }
+    setPriceError('')
+    updateParams({ min_price: min || null, max_price: max || null })
+  }
+
+  const activeFilters = [
+    ...(query ? [{ label: `Search: ${query}`, remove: () => updateParams({ q: null }) }] : []),
+    ...(category ? [{ label: categories.find((item) => item.slug === category)?.name ?? category, remove: () => updateParams({ category: null }) }] : []),
+    ...(minPrice || maxPrice ? [{
+      label: `Rs. ${minPrice || '0'}–${maxPrice || 'Any'}`,
+      remove: () => updateParams({ min_price: null, max_price: null }),
+    }] : []),
+    ...(inStockOnly ? [{ label: 'In stock', remove: () => updateParams({ in_stock: null }) }] : []),
+    ...(discount ? [{ label: 'On offer', remove: () => updateParams({ discount: null }) }] : []),
+    ...(organic ? [{ label: 'Organic', remove: () => updateParams({ organic: null }) }] : []),
+  ]
 
   return (
     <main className="shop-page">
@@ -134,11 +171,18 @@ export function ShopPage() {
           </div>
           <div className="filter-group">
             <h2>Price range (Rs.)</h2>
-            <div className="price-range">
-              <input aria-label="Minimum price" inputMode="numeric" value={minPrice} onChange={(event) => updateParams({ min_price: event.target.value || null })} placeholder="Min" />
-              <span>—</span>
-              <input aria-label="Maximum price" inputMode="numeric" value={maxPrice} onChange={(event) => updateParams({ max_price: event.target.value || null })} placeholder="Max" />
-            </div>
+            <form className="price-range-form" onSubmit={applyPriceRange}>
+              <div className="price-range">
+                <input aria-label="Minimum price" inputMode="decimal" value={priceDraft.min} onChange={(event) => { setPriceError(''); setPriceDraftState({ ...priceDraft, key: priceRangeKey, min: event.target.value }) }} placeholder="Min" />
+                <span>—</span>
+                <input aria-label="Maximum price" inputMode="decimal" value={priceDraft.max} onChange={(event) => { setPriceError(''); setPriceDraftState({ ...priceDraft, key: priceRangeKey, max: event.target.value }) }} placeholder="Max" />
+              </div>
+              {priceError && <p className="price-range-error" role="alert">{priceError}</p>}
+              <div className="price-range-actions">
+                <button type="submit">Apply prices</button>
+                {(priceDraft.min || priceDraft.max) && <button type="button" onClick={() => { setPriceDraftState({ key: '', min: '', max: '' }); setPriceError(''); updateParams({ min_price: null, max_price: null }) }}>Clear</button>}
+              </div>
+            </form>
           </div>
           <div className="filter-group preferences-group" role="group" aria-labelledby="shop-preferences-heading">
             <div className="preferences-heading">
@@ -175,7 +219,19 @@ export function ShopPage() {
         {filtersOpen && <button className="filter-overlay" type="button" onClick={() => setFiltersOpen(false)} aria-label="Close filters" />}
 
         <section className="shop-results" aria-live="polite">
-          {catalogQuery.error && <div className="catalog-error" role="alert">Could not load products: {catalogQuery.error.message}</div>}
+          {catalogQuery.error && <div className="catalog-error" role="alert"><span>Could not load products: {catalogQuery.error.message}</span><button type="button" onClick={() => void catalogQuery.refetch()}>Retry</button></div>}
+          {categoriesQuery.error && <div className="catalog-error" role="alert"><span>Departments could not be loaded.</span><button type="button" onClick={() => void categoriesQuery.refetch()}>Retry</button></div>}
+          {activeFilters.length > 0 && (
+            <div className="active-filter-list" aria-label="Active filters">
+              <span>Filtering by</span>
+              {activeFilters.map((filter) => (
+                <button type="button" className="active-filter-chip" key={filter.label} onClick={filter.remove} aria-label={`Remove filter ${filter.label}`}>
+                  {filter.label}<X size={13} />
+                </button>
+              ))}
+              <button type="button" className="active-filter-clear" onClick={() => setParams({})}>Clear all</button>
+            </div>
+          )}
           <div className="result-count">
             <span>{catalogQuery.isLoading ? 'Finding your groceries…' : `${meta?.total ?? products.length} carefully selected products`}</span>
           </div>
@@ -183,6 +239,8 @@ export function ShopPage() {
             <div className="product-grid shop-grid" aria-label="Loading products">
               {Array.from({ length: 8 }, (_, index) => <div className="product-skeleton" key={index} />)}
             </div>
+          ) : catalogQuery.error ? (
+            <div className="shop-empty"><h2>Groceries could not be loaded</h2><p>Please try again. Your filters are still here.</p><button type="button" onClick={() => void catalogQuery.refetch()}>Try again</button></div>
           ) : products.length > 0 ? (
             <Reveal className="product-grid shop-grid">
               {products.map((product) => <ProductCard key={product.id} product={product} />)}

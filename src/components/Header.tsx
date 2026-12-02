@@ -1,6 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
+import { useQuery } from '@tanstack/react-query'
 import {
   ArrowRight,
   ChevronDown,
@@ -17,8 +18,10 @@ import {
   X,
 } from 'lucide-react'
 import { useAuth } from '../auth/useAuth'
-import { useCategories, useStorefrontSettings } from '../hooks/useCatalog'
+import { useCategories, useDebouncedValue, useStorefrontSettings } from '../hooks/useCatalog'
 import { useWishlist } from '../hooks/useWishlist'
+import { api } from '../lib/api'
+import { money } from '../lib/format'
 import { cartCount, useStore } from '../store'
 import { handleImageFallback } from '../utils/imageFallback'
 import { publicAssetUrl } from '../utils/publicAssetUrl'
@@ -48,6 +51,9 @@ export function Header() {
   const setCartOpen = useStore((state) => state.setCartOpen)
   const deliveryPin = useStore((state) => state.deliveryPin)
   const setDeliveryPin = useStore((state) => state.setDeliveryPin)
+  const deliveryCity = useStore((state) => state.deliveryCity)
+  const deliveryArea = useStore((state) => state.deliveryArea)
+  const setDelivery = useStore((state) => state.setDelivery)
   const count = cartCount(cart)
   const [searchOpen, setSearchOpen] = useState(false)
   const [installGuideOpen, setInstallGuideOpen] = useState(false)
@@ -60,6 +66,41 @@ export function Header() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [query, setQuery] = useState('')
+  const [activeSuggestion, setActiveSuggestion] = useState(-1)
+  const [deliveryCityChoice, setDeliveryCityChoice] = useState(deliveryCity)
+  const [deliveryAreaChoice, setDeliveryAreaChoice] = useState(deliveryArea)
+  const debouncedQuery = useDebouncedValue(query.trim(), 250)
+  const suggestionsQuery = useQuery({
+    queryKey: ['header-search', debouncedQuery],
+    queryFn: ({ signal }) => api.catalog.products({ q: debouncedQuery, per_page: 5, sort: 'featured' }, signal),
+    enabled: searchOpen && debouncedQuery.length >= 2,
+    staleTime: 30_000,
+    retry: false,
+  })
+  const deliveryZonesQuery = useQuery({
+    queryKey: ['delivery-zones'],
+    queryFn: api.delivery.zones,
+    staleTime: 5 * 60 * 1000,
+  })
+  const productSuggestions = suggestionsQuery.data?.data ?? []
+  const categorySuggestions = categories
+    .filter((category) => category.name.toLocaleLowerCase().includes(debouncedQuery.toLocaleLowerCase()))
+    .slice(0, 3)
+  const deliveryCities = [...new Set([deliveryCity, ...(deliveryZonesQuery.data?.data.map((zone) => zone.city) ?? [])])]
+  const deliveryAreas = deliveryZonesQuery.data?.data
+    .filter((zone) => zone.city.toLocaleLowerCase() === deliveryCityChoice.toLocaleLowerCase())
+    .flatMap((zone) => zone.areas)
+    .filter((area, index, list) => list.findIndex((item) => item.toLocaleLowerCase() === area.toLocaleLowerCase()) === index) ?? []
+  const selectedDeliveryZone = deliveryZonesQuery.data?.data.find((zone) =>
+    zone.city.toLocaleLowerCase() === deliveryCityChoice.trim().toLocaleLowerCase()
+      && zone.areas.some((area) => area.toLocaleLowerCase() === deliveryAreaChoice.trim().toLocaleLowerCase()),
+  )
+
+  const prepareLocationGuide = useCallback(() => {
+    setDeliveryCityChoice(deliveryCity)
+    setDeliveryAreaChoice(deliveryArea)
+    setLocationGuideOpen(true)
+  }, [deliveryArea, deliveryCity])
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 18)
@@ -69,9 +110,14 @@ export function Header() {
 
   useEffect(() => {
     const openSearch = () => setSearchOpen(true)
+    const openLocation = prepareLocationGuide
     window.addEventListener('grovia:open-search', openSearch)
-    return () => window.removeEventListener('grovia:open-search', openSearch)
-  }, [])
+    window.addEventListener('grovia:open-location', openLocation)
+    return () => {
+      window.removeEventListener('grovia:open-search', openSearch)
+      window.removeEventListener('grovia:open-location', openLocation)
+    }
+  }, [prepareLocationGuide])
 
   useEffect(() => {
     const displayMode = window.matchMedia('(display-mode: standalone)')
@@ -168,7 +214,7 @@ export function Header() {
   const openLocationGuide = () => {
     setLocationError('')
     setMobileOpen(false)
-    setLocationGuideOpen(true)
+    prepareLocationGuide()
   }
 
   const requestCurrentLocation = () => {
@@ -205,16 +251,37 @@ export function Header() {
 
   const submitSearch = (event?: FormEvent) => {
     event?.preventDefault()
+    const selectedProduct = productSuggestions[activeSuggestion]
+    if (selectedProduct) {
+      setSearchOpen(false)
+      setMobileOpen(false)
+      setQuery('')
+      setActiveSuggestion(-1)
+      navigate(`/product/${selectedProduct.slug}`)
+      return
+    }
     const term = query.trim()
     setSearchOpen(false)
     setMobileOpen(false)
+    setActiveSuggestion(-1)
     navigate(term ? `/shop?q=${encodeURIComponent(term)}` : '/shop')
   }
 
   const quickSearch = (term: string) => {
     setQuery('')
+    setActiveSuggestion(-1)
     setSearchOpen(false)
     navigate(`/shop?q=${encodeURIComponent(term)}`)
+  }
+
+  const saveDeliveryArea = () => {
+    if (!selectedDeliveryZone || !deliveryAreaChoice.trim()) return
+    setDelivery({
+      city: deliveryCityChoice,
+      area: deliveryAreaChoice,
+      address: `${deliveryAreaChoice}, ${deliveryCityChoice}`,
+    })
+    setLocationGuideOpen(false)
   }
 
   const isActive = (path: string) => pathname === path
@@ -229,7 +296,7 @@ export function Header() {
           <div className="announcement__links">
             <span>Pakistan · PKR</span>
             <button type="button" className="announcement__location" onClick={openLocationGuide} aria-haspopup="dialog">
-              <MapPin size={13} /> {deliveryPin ? 'Location ready' : 'Set delivery location'}
+              <MapPin size={13} /> {deliveryArea ? `${deliveryArea}, ${deliveryCity}` : deliveryPin ? 'Location ready' : 'Set delivery location'}
             </button>
             <Link to="/account">Track your order</Link>
             <Link to="/contact">Help &amp; support</Link>
@@ -356,22 +423,74 @@ export function Header() {
                 <input
                   autoFocus
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => { setQuery(event.target.value); setActiveSuggestion(-1) }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'ArrowDown' && productSuggestions.length > 0) {
+                      event.preventDefault()
+                      setActiveSuggestion((current) => (current + 1) % productSuggestions.length)
+                    } else if (event.key === 'ArrowUp' && productSuggestions.length > 0) {
+                      event.preventDefault()
+                      setActiveSuggestion((current) => (current <= 0 ? productSuggestions.length - 1 : current - 1))
+                    }
+                  }}
                   placeholder="Search for mangoes, sourdough, walnuts…"
                   aria-label="Search groceries"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={debouncedQuery.length >= 2}
+                  aria-controls="search-suggestions"
+                  aria-activedescendant={activeSuggestion >= 0 ? `search-product-${activeSuggestion}` : undefined}
                 />
                 <button type="button" className="search-layer__close" onClick={() => setSearchOpen(false)} aria-label="Close search">
                   <X size={17} />
                 </button>
               </form>
-              <div className="search-layer__hint">
-                <span>Popular right now</span>
-                {['Strawberries', 'Sourdough', 'Farm eggs', 'Dry fruits', 'Chicken'].map((term) => (
-                  <button type="button" key={term} onClick={() => quickSearch(term)}>
-                    {term}
-                  </button>
-                ))}
-              </div>
+              {debouncedQuery.length >= 2 ? (
+                <div className="search-suggestions" id="search-suggestions" role="listbox" aria-label="Search suggestions" aria-live="polite">
+                  {suggestionsQuery.isFetching && <p className="search-suggestions__status">Finding matching groceries…</p>}
+                  {suggestionsQuery.isError && <p className="search-suggestions__status">Suggestions are unavailable. Press Enter to search the market.</p>}
+                  {!suggestionsQuery.isFetching && !suggestionsQuery.isError && productSuggestions.length === 0 && categorySuggestions.length === 0 && (
+                    <p className="search-suggestions__status">No matches yet. Press Enter to search all groceries.</p>
+                  )}
+                  {productSuggestions.map((product, index) => (
+                    <Link
+                      id={`search-product-${index}`}
+                      role="option"
+                      aria-selected={activeSuggestion === index}
+                      className={`search-suggestion${activeSuggestion === index ? ' is-active' : ''}`}
+                      key={product.id}
+                      to={`/product/${product.slug}`}
+                      onMouseEnter={() => setActiveSuggestion(index)}
+                      onClick={() => { setSearchOpen(false); setQuery(''); setActiveSuggestion(-1) }}
+                    >
+                      <img src={publicAssetUrl(product.image)} alt="" onError={handleImageFallback} />
+                      <span><strong>{product.name}</strong><small>{product.category.name} · {product.unit}</small></span>
+                      <b>{money(product.price)}</b>
+                    </Link>
+                  ))}
+                  {categorySuggestions.map((category) => (
+                    <Link
+                      className="search-suggestion search-suggestion--category"
+                      key={category.id}
+                      role="option"
+                      to={`/shop?category=${encodeURIComponent(category.slug)}`}
+                      onClick={() => { setSearchOpen(false); setQuery('') }}
+                    >
+                      <span><strong>{category.name}</strong><small>Shop department</small></span>
+                      <ArrowRight size={15} />
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <div className="search-layer__hint">
+                  <span>Popular right now</span>
+                  {['Strawberries', 'Sourdough', 'Farm eggs', 'Dry fruits', 'Chicken'].map((term) => (
+                    <button type="button" key={term} onClick={() => quickSearch(term)}>
+                      {term}
+                    </button>
+                  ))}
+                </div>
+              )}
             </motion.div>
           </motion.div>
         )}
@@ -461,10 +580,42 @@ export function Header() {
               </div>
               <span className="eyebrow">Your Grovia delivery</span>
               <h2 id="location-guide-title">Set your delivery location.</h2>
-              <p>Share your current location to add an optional delivery pin at checkout. Grovia keeps it only for this visit; you can also enter your address manually.</p>
+              <p>Check whether your neighborhood is in a delivery area. You can also add an optional map pin for your driver.</p>
+              {deliveryZonesQuery.isError ? (
+                <div className="location-guide__error" role="alert">
+                  <span>Delivery areas could not be loaded.</span>
+                  <button type="button" onClick={() => void deliveryZonesQuery.refetch()}>Retry</button>
+                </div>
+              ) : (
+                <div className="location-zone-fields">
+                  <label>
+                    <span>City</span>
+                    <select value={deliveryCityChoice} onChange={(event) => { setDeliveryCityChoice(event.target.value); setDeliveryAreaChoice('') }} disabled={deliveryZonesQuery.isLoading}>
+                      {deliveryCities.map((city) => <option key={city} value={city}>{city}</option>)}
+                    </select>
+                  </label>
+                  <label>
+                    <span>Area or neighborhood</span>
+                    <select value={deliveryAreaChoice} onChange={(event) => setDeliveryAreaChoice(event.target.value)} disabled={deliveryZonesQuery.isLoading || deliveryAreas.length === 0}>
+                      <option value="">{deliveryZonesQuery.isLoading ? 'Loading service areas…' : 'Choose your area'}</option>
+                      {deliveryAreas.map((area) => <option key={area} value={area}>{area}</option>)}
+                    </select>
+                  </label>
+                  {selectedDeliveryZone ? (
+                    <p className="location-zone-status is-available" role="status">
+                      Delivery available in {selectedDeliveryZone.name}. Fee Rs. {selectedDeliveryZone.fee.toLocaleString('en-PK')}; free above Rs. {selectedDeliveryZone.freeDeliveryThreshold.toLocaleString('en-PK')}.
+                    </p>
+                  ) : !deliveryZonesQuery.isLoading && deliveryAreaChoice ? (
+                    <p className="location-zone-status" role="status">Delivery is not currently listed for this area.</p>
+                  ) : null}
+                  <button type="button" className="btn btn--primary btn--block" onClick={saveDeliveryArea} disabled={!selectedDeliveryZone}>
+                    Save delivery area
+                  </button>
+                </div>
+              )}
               {deliveryPin && (
                 <p className="location-guide__status" role="status">
-                  Your location pin is ready for checkout.
+                  Map pin ready for checkout.
                 </p>
               )}
               {locationError && <p className="install-guide__error" role="alert">{locationError}</p>}

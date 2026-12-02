@@ -48,7 +48,7 @@ const values = [
 ]
 
 export function HomePage() {
-  const { data: home, isLoading, error } = useHome()
+  const { data: home, isLoading, error, refetch } = useHome()
   const navigate = useNavigate()
   const [tab, setTab] = useState<TabKey>('seasonal')
   const [searchTerm, setSearchTerm] = useState('')
@@ -447,7 +447,8 @@ export function HomePage() {
           {error && !isLoading && (
             <div className="empty-state" style={{ marginBottom: 20 }}>
               <h3>The market is resting</h3>
-              <p>We could not load the catalogue. Please refresh in a moment.</p>
+              <p>We could not load the catalogue. Please try again in a moment.</p>
+              <button type="button" className="btn btn--outline" onClick={() => void refetch()}>Retry catalogue</button>
             </div>
           )}
 

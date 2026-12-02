@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-import { Check, Heart, Plus } from 'lucide-react'
+import { Heart, Minus, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { Product } from '../types'
 import { discountPercent, money } from '../lib/format'
@@ -11,24 +10,21 @@ import { StarRating } from './StarRating'
 
 export function ProductCard({ product, priority = false }: { product: Product; priority?: boolean }) {
   const addToCart = useStore((state) => state.addToCart)
+  const updateQuantity = useStore((state) => state.updateQuantity)
   const inCart = useStore((state) => state.cart.find((item) => item.id === product.id)?.quantity ?? 0)
   const wishlist = useWishlist()
   const saved = wishlist.isSaved(product.id)
   const discount = discountPercent(product.price, product.comparePrice)
   const soldOut = !product.inStock || product.stockQuantity <= 0
 
-  const [justAdded, setJustAdded] = useState(false)
-  const confirmTimer = useRef<number | undefined>(undefined)
-
-  useEffect(() => () => window.clearTimeout(confirmTimer.current), [])
-
   const add = () => {
     addToCart(product)
     notify(`${product.name} added to your basket`)
-    setJustAdded(true)
-    window.clearTimeout(confirmTimer.current)
-    confirmTimer.current = window.setTimeout(() => setJustAdded(false), 1400)
   }
+  const lowStock = !soldOut
+    && Number.isFinite(product.lowStockThreshold)
+    && (product.lowStockThreshold ?? 0) > 0
+    && product.stockQuantity <= (product.lowStockThreshold ?? 0)
 
   return (
     <article className={`product-card ${soldOut ? 'is-soldout' : ''}`}>
@@ -64,6 +60,7 @@ export function ProductCard({ product, priority = false }: { product: Product; p
           {product.name}
         </Link>
         <span className="product-card__unit">{product.unit}</span>
+        {lowStock && <span className="product-card__stock-note" role="status">Only {product.stockQuantity} left</span>}
         {product.reviewCount > 0 ? (
           <span className="product-card__rating">
             <StarRating value={product.rating} size={10} />
@@ -76,22 +73,17 @@ export function ProductCard({ product, priority = false }: { product: Product; p
             <span className="price__current">{money(product.price)}</span>
             {product.comparePrice && <s className="price__compare">{money(product.comparePrice)}</s>}
           </span>
-          <button
-            type="button"
-            className={`product-card__add ${justAdded ? 'is-added' : ''}`}
-            onClick={add}
-            disabled={soldOut}
-            aria-label={`Add ${product.name} to basket`}
-            style={soldOut ? { opacity: 0.4, cursor: 'not-allowed' } : undefined}
-          >
-            {justAdded ? (
-              <><Check size={14} /><span>Added</span></>
-            ) : inCart > 0 ? (
-              <span className="product-card__count">{inCart}</span>
-            ) : (
-              <><Plus size={14} /><span>Add</span></>
-            )}
-          </button>
+          {inCart > 0 ? (
+            <div className="product-card__quantity" aria-label={`${product.name} quantity controls`}>
+              <button type="button" onClick={() => updateQuantity(product.id, inCart - 1)} aria-label={`Decrease ${product.name} quantity`}><Minus size={14} /></button>
+              <span aria-live="polite" aria-label={`${inCart} in basket`}>{inCart}</span>
+              <button type="button" onClick={() => updateQuantity(product.id, inCart + 1)} disabled={inCart >= product.stockQuantity} aria-label={`Increase ${product.name} quantity`}><Plus size={14} /></button>
+            </div>
+          ) : (
+            <button type="button" className="product-card__add" onClick={add} disabled={soldOut} aria-label={`Add ${product.name} to basket`}>
+              <Plus size={14} /><span>Add</span>
+            </button>
+          )}
         </div>
       </div>
     </article>

@@ -57,18 +57,21 @@ const InfoPage = lazy(() => import('./pages/InfoPage').then((module) => ({ defau
 
 function CartDrawer() {
   const { cart, cartOpen, setCartOpen, updateQuantity, removeFromCart } = useStore()
+  const deliveryCity = useStore((state) => state.deliveryCity)
+  const deliveryArea = useStore((state) => state.deliveryArea)
   const navigate = useNavigate()
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0)
 
-  const { data: zonesData } = useQuery({
+  const { data: zonesData, error: zonesError, refetch: refetchZones } = useQuery({
     queryKey: ['delivery-zones'],
     queryFn: api.delivery.zones,
     staleTime: 5 * 60 * 1000,
   })
-  const thresholds = (zonesData?.data ?? [])
-    .map((zone) => zone.freeDeliveryThreshold)
-    .filter((value) => Number.isFinite(value) && value > 0)
-  const threshold = thresholds.length > 0 ? Math.min(...thresholds) : 0
+  const deliveryZone = zonesData?.data.find((zone) =>
+    zone.city.trim().toLocaleLowerCase() === deliveryCity.trim().toLocaleLowerCase()
+      && zone.areas.some((area) => area.trim().toLocaleLowerCase() === deliveryArea.trim().toLocaleLowerCase()),
+  )
+  const threshold = deliveryZone?.freeDeliveryThreshold ?? 0
   const remaining = Math.max(0, threshold - subtotal)
   const progress = threshold > 0 ? Math.min(100, Math.round((subtotal / threshold) * 100)) : 0
 
@@ -89,18 +92,37 @@ function CartDrawer() {
           <div><small>Grovia market</small><h2 id="cart-title">Your basket</h2></div>
           <button className="cart-drawer__close" onClick={() => setCartOpen(false)} aria-label="Close cart"><X size={20} /></button>
         </div>
-        {cart.length > 0 && threshold > 0 && (
+        {cart.length > 0 && (
           <div className="cart-drawer__ship">
-            <p>
-              {remaining > 0 ? (
-                <>Add <strong>Rs. {remaining.toLocaleString('en-PK')}</strong> more for free delivery</>
-              ) : (
-                <><strong>Free delivery mark reached</strong> — applies to eligible areas</>
-              )}
-            </p>
-            <span className="ship-bar">
-              <i className="ship-bar__fill" style={{ width: `${progress}%` }} />
-            </span>
+            {deliveryZone && threshold > 0 ? (
+              <>
+                <p>
+                  {remaining > 0 ? (
+                    <>Add <strong>Rs. {remaining.toLocaleString('en-PK')}</strong> for free delivery in {deliveryZone.name}</>
+                  ) : (
+                    <><strong>Free delivery threshold reached</strong> in {deliveryZone.name}</>
+                  )}
+                </p>
+                <span
+                  className="ship-bar"
+                  role="progressbar"
+                  aria-label="Progress toward free delivery"
+                  aria-valuemin={0}
+                  aria-valuemax={threshold}
+                  aria-valuenow={Math.min(subtotal, threshold)}
+                >
+                  <i className="ship-bar__fill" style={{ width: `${progress}%` }} />
+                </span>
+              </>
+            ) : (
+              <>
+                <p>{zonesError ? 'Delivery areas are temporarily unavailable.' : 'Set your delivery area to see local delivery details.'}</p>
+                <div className="cart-drawer__ship-actions">
+                  {zonesError && <button type="button" onClick={() => void refetchZones()}>Retry</button>}
+                  <button type="button" onClick={() => window.dispatchEvent(new Event('grovia:open-location'))}>Set delivery area</button>
+                </div>
+              </>
+            )}
           </div>
         )}
         <div className="cart-drawer__items">
@@ -124,7 +146,7 @@ function CartDrawer() {
                     <div className="qty">
                       <button onClick={() => updateQuantity(item.id, item.quantity - 1)} aria-label={`Decrease ${item.name} quantity`}><Minus size={14} /></button>
                       <b>{item.quantity}</b>
-                      <button onClick={() => updateQuantity(item.id, item.quantity + 1)} aria-label={`Increase ${item.name} quantity`}><Plus size={14} /></button>
+                      <button onClick={() => updateQuantity(item.id, item.quantity + 1)} disabled={item.quantity >= item.stockQuantity} aria-label={`Increase ${item.name} quantity`}><Plus size={14} /></button>
                     </div>
                   </div>
                   <div className="cart-line__end">

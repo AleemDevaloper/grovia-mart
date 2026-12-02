@@ -26,6 +26,7 @@ type Store = {
   deliverySlot: string
   deliveryAddress: string
   deliveryCity: string
+  deliveryArea: string
   coupon: AppliedCoupon | null
   addToCart: (product: Product, quantity?: number) => void
   removeFromCart: (id: number) => void
@@ -36,7 +37,7 @@ type Store = {
   toggleWishlist: (id: number) => void
   setWishlist: (ids: number[]) => void
   clearWishlist: () => void
-  setDelivery: (input: { date?: string; slot?: string; address?: string; city?: string }) => void
+  setDelivery: (input: { date?: string; slot?: string; address?: string; city?: string; area?: string }) => void
   setCoupon: (coupon: AppliedCoupon | null) => void
 }
 
@@ -51,6 +52,7 @@ export const useStore = create<Store>()(
       deliverySlot: 'Within 60 minutes',
       deliveryAddress: 'Gulberg III, Lahore',
       deliveryCity: 'Lahore',
+      deliveryArea: '',
       coupon: null,
       addToCart: (product, quantity = 1) =>
         set((state) => {
@@ -95,6 +97,7 @@ export const useStore = create<Store>()(
           deliverySlot: input.slot ?? state.deliverySlot,
           deliveryAddress: input.address ?? state.deliveryAddress,
           deliveryCity: input.city ?? state.deliveryCity,
+          deliveryArea: input.area ?? state.deliveryArea,
         })),
       setCoupon: (coupon) => set({ coupon }),
     }),
@@ -107,6 +110,7 @@ export const useStore = create<Store>()(
         deliverySlot: state.deliverySlot,
         deliveryAddress: state.deliveryAddress,
         deliveryCity: state.deliveryCity,
+        deliveryArea: state.deliveryArea,
         coupon: state.coupon,
       }),
     },

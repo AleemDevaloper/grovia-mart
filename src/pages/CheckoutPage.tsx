@@ -61,6 +61,8 @@ export function CheckoutPage() {
     deliveryDate,
     deliveryPin,
     deliverySlot,
+    deliveryCity,
+    deliveryArea,
     setCoupon,
     setDelivery,
     setDeliveryPin,
@@ -69,11 +71,13 @@ export function CheckoutPage() {
   const [step, setStep] = useState<CheckoutStep>(1)
   const [deliveryForm, setDeliveryForm] = useState<DeliveryForm>(() => ({
     ...initialDelivery,
+    city: deliveryCity || initialDelivery.city,
+    area: deliveryArea,
     recipient_name: user?.name ?? '',
     phone: user?.phone ?? '',
   }))
   const { data: savedAddresses = [], error: addressesError } = useAddresses()
-  const { data: deliveryZones, error: deliveryZonesError, isLoading: zonesLoading } = useQuery({
+  const { data: deliveryZones, error: deliveryZonesError, isLoading: zonesLoading, refetch: refetchDeliveryZones } = useQuery({
     queryKey: ['delivery-zones'],
     queryFn: api.delivery.zones,
     staleTime: 1000 * 60 * 10,
@@ -135,7 +139,13 @@ export function CheckoutPage() {
 
   const updateDeliveryForm = (field: DeliveryTextField, value: string) => {
     const changesAddress = field === 'address_line' || field === 'area' || field === 'city'
-    setDeliveryForm((current) => ({ ...current, [field]: value }))
+    const updated = {
+      ...deliveryForm,
+      [field]: value,
+      ...(field === 'city' ? { area: '' } : {}),
+    }
+    setDeliveryForm(updated)
+    if (field === 'area' || field === 'city') setDelivery({ city: updated.city, area: updated.area })
     if (changesAddress) setDeliveryPin(null)
     setSelectedAddressId(null)
     if (changesAddress) {
@@ -157,6 +167,7 @@ export function CheckoutPage() {
         area: address.area,
         city: address.city,
       })
+      setDelivery({ city: address.city, area: address.area })
     } else {
       setDeliveryForm((current) => ({ ...current, address_line: '', area: '', latitude: null, longitude: null }))
     }
@@ -402,8 +413,8 @@ export function CheckoutPage() {
                 setError('')
                 setDelivery({ date: event.target.value })
               }} /></label>
-              {deliveryZonesError && <div className="auth-error" role="alert">Delivery areas could not be loaded. Please try again.</div>}
-              {deliverySlotsError && <div className="auth-error" role="alert">Delivery slots could not be loaded. Please try again.</div>}
+              {deliveryZonesError && <div className="auth-error" role="alert"><span>Delivery areas could not be loaded.</span><button type="button" onClick={() => void refetchDeliveryZones()}>Retry</button></div>}
+              {deliverySlotsError && <div className="auth-error" role="alert"><span>Delivery slots could not be loaded.</span><button type="button" onClick={() => void refetchDeliverySlots()}>Retry</button></div>}
               {error && <div className="auth-error" role="alert">{error}</div>}
               <div className="checkout-slots">
                 {zonesLoading || slotsLoading ? <p>Checking delivery availability…</p>
