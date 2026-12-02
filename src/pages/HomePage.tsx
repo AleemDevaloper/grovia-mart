@@ -281,7 +281,12 @@ export function HomePage() {
                 >
                   {heroSlides.map((slide) => (
                     <SwiperSlide key={slide.id}>
-                      <img src={publicAssetUrl(slide.image)} alt={slide.title} onError={handleImageFallback} />
+                      <img
+                        className={slide.id < 0 ? 'hero-carousel__image--editorial' : undefined}
+                        src={publicAssetUrl(slide.image)}
+                        alt={slide.title}
+                        onError={handleImageFallback}
+                      />
                     </SwiperSlide>
                   ))}
                 </Swiper>
