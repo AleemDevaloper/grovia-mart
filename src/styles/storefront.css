@@ -3648,7 +3648,7 @@
 
 .shop-sidebar {
   position: sticky;
-  top: calc(var(--header-compact) + 1px);
+  top: calc(var(--header-compact) + 3px);
   display: grid;
   gap: 22px;
   padding: 20px;
