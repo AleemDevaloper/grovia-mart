@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useQuery } from '@tanstack/react-query'
@@ -7,6 +7,8 @@ import {
   ChevronDown,
   Download,
   Heart,
+  Mic,
+  MicOff,
   MapPin,
   Menu,
   Search,
@@ -23,6 +25,7 @@ import { useWishlist } from '../hooks/useWishlist'
 import { api } from '../lib/api'
 import { money } from '../lib/format'
 import { getCurrentDeliveryLocation, getLocationErrorMessage } from '../lib/geolocation'
+import { createVoiceSearch, voiceSearchErrorMessage, type VoiceSearchController } from '../lib/voiceSearch'
 import { cartCount, useStore } from '../store'
 import { handleImageFallback } from '../utils/imageFallback'
 import { publicAssetUrl } from '../utils/publicAssetUrl'
@@ -64,10 +67,22 @@ export function Header() {
   const [installError, setInstallError] = useState('')
   const [locationError, setLocationError] = useState('')
   const [locationLoading, setLocationLoading] = useState(false)
+  const [voiceActive, setVoiceActive] = useState(false)
+  const [voiceError, setVoiceError] = useState('')
+  const voiceSearchRef = useRef<VoiceSearchController | null>(null)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
   const [query, setQuery] = useState('')
   const [activeSuggestion, setActiveSuggestion] = useState(-1)
+  const stopVoiceSearch = useCallback(() => {
+    voiceSearchRef.current?.stop()
+    voiceSearchRef.current = null
+    setVoiceActive(false)
+  }, [])
+  const closeSearch = useCallback(() => {
+    stopVoiceSearch()
+    setSearchOpen(false)
+  }, [stopVoiceSearch])
   const [deliveryCityChoice, setDeliveryCityChoice] = useState(deliveryCity)
   const [deliveryAreaChoice, setDeliveryAreaChoice] = useState(deliveryArea)
   const debouncedQuery = useDebouncedValue(query.trim(), 250)
@@ -176,7 +191,7 @@ export function Header() {
     if (!searchOpen && !mobileOpen && !installGuideOpen && !locationGuideOpen) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setSearchOpen(false)
+        closeSearch()
         setMobileOpen(false)
         setInstallGuideOpen(false)
         setLocationGuideOpen(false)
@@ -188,7 +203,15 @@ export function Header() {
       document.body.classList.remove('no-scroll')
       window.removeEventListener('keydown', onKey)
     }
-  }, [searchOpen, mobileOpen, installGuideOpen, locationGuideOpen])
+  }, [searchOpen, mobileOpen, installGuideOpen, locationGuideOpen, closeSearch])
+
+  useEffect(() => {
+    if (searchOpen) return
+    voiceSearchRef.current?.stop()
+    voiceSearchRef.current = null
+  }, [searchOpen])
+
+  useEffect(() => () => voiceSearchRef.current?.stop(), [])
 
   const installApp = async () => {
     if (!installPrompt) return
@@ -246,7 +269,7 @@ export function Header() {
     event?.preventDefault()
     const selectedProduct = productSuggestions[activeSuggestion]
     if (selectedProduct) {
-      setSearchOpen(false)
+      closeSearch()
       setMobileOpen(false)
       setQuery('')
       setActiveSuggestion(-1)
@@ -254,7 +277,7 @@ export function Header() {
       return
     }
     const term = query.trim()
-    setSearchOpen(false)
+    closeSearch()
     setMobileOpen(false)
     setActiveSuggestion(-1)
     navigate(term ? `/shop?q=${encodeURIComponent(term)}` : '/shop')
@@ -263,8 +286,40 @@ export function Header() {
   const quickSearch = (term: string) => {
     setQuery('')
     setActiveSuggestion(-1)
-    setSearchOpen(false)
+    closeSearch()
     navigate(`/shop?q=${encodeURIComponent(term)}`)
+  }
+
+  const startVoiceSearch = () => {
+    if (voiceActive) {
+      stopVoiceSearch()
+      return
+    }
+
+    setVoiceError('')
+    voiceSearchRef.current?.stop()
+    const recognition = createVoiceSearch(
+      (transcript) => {
+        setQuery(transcript)
+        setActiveSuggestion(-1)
+      },
+      (reason) => setVoiceError(voiceSearchErrorMessage(reason)),
+      () => setVoiceActive(false),
+    )
+    if (!recognition) {
+      setVoiceError('Voice search is not supported in this browser. You can type your search instead.')
+      return
+    }
+
+    voiceSearchRef.current = recognition
+    setVoiceActive(true)
+    try {
+      recognition.start()
+    } catch {
+      voiceSearchRef.current = null
+      setVoiceActive(false)
+      setVoiceError('Voice search could not start. You can type your search instead.')
+    }
   }
 
   const saveDeliveryArea = () => {
@@ -398,7 +453,7 @@ export function Header() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
             onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setSearchOpen(false)
+              if (event.target === event.currentTarget) closeSearch()
             }}
           >
             <motion.div
@@ -434,10 +489,24 @@ export function Header() {
                   aria-controls="search-suggestions"
                   aria-activedescendant={activeSuggestion >= 0 ? `search-product-${activeSuggestion}` : undefined}
                 />
-                <button type="button" className="search-layer__close" onClick={() => setSearchOpen(false)} aria-label="Close search">
+                <button
+                  type="button"
+                  className={`search-layer__voice${voiceActive ? ' is-listening' : ''}`}
+                  onClick={startVoiceSearch}
+                  aria-label={voiceActive ? 'Stop voice search' : 'Search by voice'}
+                  aria-pressed={voiceActive}
+                >
+                  {voiceActive ? <MicOff size={17} /> : <Mic size={17} />}
+                </button>
+                <button type="button" className="search-layer__close" onClick={closeSearch} aria-label="Close search">
                   <X size={17} />
                 </button>
               </form>
+              <p className="search-layer__voice-status" role="status" aria-live="polite">
+                {voiceError || (voiceActive
+                  ? 'Listening… say a product name.'
+                  : 'Voice search uses your browser’s speech service; Grovia receives only the search text.')}
+              </p>
               {debouncedQuery.length >= 2 ? (
                 <div className="search-suggestions" id="search-suggestions" role="listbox" aria-label="Search suggestions" aria-live="polite">
                   {suggestionsQuery.isFetching && <p className="search-suggestions__status">Finding matching groceries…</p>}
@@ -454,7 +523,7 @@ export function Header() {
                       key={product.id}
                       to={`/product/${product.slug}`}
                       onMouseEnter={() => setActiveSuggestion(index)}
-                      onClick={() => { setSearchOpen(false); setQuery(''); setActiveSuggestion(-1) }}
+                      onClick={() => { closeSearch(); setQuery(''); setActiveSuggestion(-1) }}
                     >
                       <img src={publicAssetUrl(product.image)} alt="" onError={handleImageFallback} />
                       <span><strong>{product.name}</strong><small>{product.category.name} · {product.unit}</small></span>
@@ -467,7 +536,7 @@ export function Header() {
                       key={category.id}
                       role="option"
                       to={`/shop?category=${encodeURIComponent(category.slug)}`}
-                      onClick={() => { setSearchOpen(false); setQuery('') }}
+                      onClick={() => { closeSearch(); setQuery('') }}
                     >
                       <span><strong>{category.name}</strong><small>Shop department</small></span>
                       <ArrowRight size={15} />
