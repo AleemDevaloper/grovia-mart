@@ -1,6 +1,27 @@
 import { useState, type FormEvent } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, Leaf, LockKeyhole, MapPin, Pencil, Plus, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  BadgeCheck,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  CircleHelp,
+  Gift,
+  Heart,
+  Leaf,
+  LockKeyhole,
+  LogOut,
+  MapPin,
+  PackageCheck,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  ShoppingBag,
+  Trash2,
+  UserRound,
+} from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/useAuth'
@@ -189,38 +210,139 @@ function SignedInAccount() {
   const { user, logout, updateProfile } = useAuth()
   const { data: orders = [], isLoading: ordersLoading, error: ordersError } = useOrders()
   const { data: addresses = [], isLoading: addressesLoading, error: addressesError } = useAddresses()
+  const [showAllOrders, setShowAllOrders] = useState(false)
+  const [rewardsOpen, setRewardsOpen] = useState(false)
 
   if (!user) return null
 
+  const sortedOrders = [...orders].sort((left, right) => Date.parse(right.placedAt) - Date.parse(left.placedAt))
+  const activeOrders = sortedOrders.filter((order) =>
+    order.status !== 'delivered' && order.status !== 'cancelled' && order.status !== 'refunded',
+  )
+  const featuredOrder = activeOrders[0]
+  const visibleOrders = showAllOrders ? sortedOrders : sortedOrders.slice(0, 3)
+  const initials = user.name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toLocaleUpperCase() ?? '')
+    .join('')
+
   return (
-    <main className="account-page">
-      <header>
-        <span>GROVIA ACCOUNT</span>
-        <h1>Good to see you, {user.name.split(' ')[0]}.</h1>
-        <p>{user.email}</p>
-        <button type="button" onClick={() => void logout()}>Sign out</button>
+    <main className="account-page account-dashboard">
+      <header className="account-hero">
+        <div className="account-hero__identity">
+          <div className="account-avatar" aria-hidden="true">{initials || <UserRound size={25} />}</div>
+          <div className="account-hero__welcome">
+            <span>YOUR GROVIA ACCOUNT</span>
+            <h1>Welcome back, {user.name.split(' ')[0]}.</h1>
+            <p>{user.email}</p>
+            {user.emailVerifiedAt && <small><BadgeCheck size={14} /> Email verified</small>}
+          </div>
+        </div>
+        <button className="account-signout" type="button" onClick={() => void logout()}><LogOut size={16} /> Sign out</button>
       </header>
-      <EmailVerificationSection />
-      <LoyaltyDashboard />
-      <section>
-        <div className="account-section-title"><div><small>YOUR ACTIVITY</small><h2>Recent orders</h2></div><Link to="/shop">Shop groceries <ArrowRight size={15} /></Link></div>
+
+      <nav className="account-shortcuts account-dashboard-section" aria-label="Account shortcuts">
+        <a href="#orders">
+          <PackageCheck size={21} />
+          <span><strong>My orders</strong><small>{orders.length ? `${orders.length} ${orders.length === 1 ? 'order' : 'orders'}` : 'Track and reorder'}</small></span>
+          <ChevronRight size={17} />
+        </a>
+        <Link to="/wishlist">
+          <Heart size={21} />
+          <span><strong>Saved items</strong><small>Your favourites</small></span>
+          <ChevronRight size={17} />
+        </Link>
+        <a href="#addresses">
+          <MapPin size={21} />
+          <span><strong>Addresses</strong><small>{addresses.length ? `${addresses.length} saved` : 'Add a delivery place'}</small></span>
+          <ChevronRight size={17} />
+        </a>
+        <a href="#rewards" onClick={() => setRewardsOpen(true)}>
+          <Gift size={21} />
+          <span><strong>Rewards</strong><small>Points and benefits</small></span>
+          <ChevronRight size={17} />
+        </a>
+      </nav>
+
+      {!user.emailVerifiedAt && <EmailVerificationSection />}
+
+      <section className="account-featured-order account-dashboard-section" aria-labelledby="account-active-order-title">
+        <div className="account-section-title">
+          <div><small>DELIVERY AT A GLANCE</small><h2 id="account-active-order-title">Your active order</h2></div>
+          <a href="#orders">Order history <ArrowRight size={15} /></a>
+        </div>
+        {ordersError ? <div className="auth-error" role="alert">Could not load active orders: {ordersError.message}</div>
+          : ordersLoading ? <p className="account-loading">Checking your latest orders…</p>
+            : featuredOrder ? (
+              <article className="account-active-card">
+                <span className="account-active-icon"><PackageCheck size={21} /></span>
+                <div className="account-active-copy">
+                  <small>{activeOrders.length > 1 ? `${activeOrders.length} orders in progress` : 'ORDER IN PROGRESS'}</small>
+                  <strong>{featuredOrder.orderNumber}</strong>
+                  <p>{formatOrderStatus(featuredOrder.status)}{featuredOrder.itemCount ? ` · ${featuredOrder.itemCount} ${featuredOrder.itemCount === 1 ? 'item' : 'items'}` : ''}</p>
+                </div>
+                <Link to={`/account/orders/${featuredOrder.id}`}>Track order <ArrowRight size={15} /></Link>
+              </article>
+            ) : (
+              <div className="account-active-empty">
+                <span><Leaf size={21} /></span>
+                <div><strong>Nothing on the way right now</strong><p>Your order progress will appear here after checkout.</p></div>
+                <Link to="/shop">Explore groceries <ArrowRight size={15} /></Link>
+              </div>
+            )}
+      </section>
+
+      <section className="account-order-history account-dashboard-section" id="orders">
+        <div className="account-section-title">
+          <div><small>YOUR ACTIVITY</small><h2>Recent orders</h2></div>
+          <Link to="/shop">Shop groceries <ArrowRight size={15} /></Link>
+        </div>
         {ordersError && <div className="auth-error" role="alert">Could not load orders: {ordersError.message}</div>}
         {ordersLoading ? <p className="wishlist-empty">Loading your orders…</p>
-          : orders.length === 0 && !ordersError ? (
-            <div className="wishlist-empty"><span><Leaf size={26} /></span><h2>Your next good thing starts here.</h2><p>Your placed orders will show here.</p><Link to="/shop">Explore the market</Link></div>
+          : sortedOrders.length === 0 && !ordersError ? (
+            <div className="account-empty-state"><span><ShoppingBag size={23} /></span><strong>Your order history will appear here</strong><p>Your first shop is only a few taps away.</p><Link to="/shop">Explore the market <ArrowRight size={14} /></Link></div>
           ) : (
-            <div className="account-orders">{orders.slice(0, 10).map((order) => (
-              <article key={order.id}>
-                <div><strong>{order.orderNumber}</strong><small>{new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium' }).format(new Date(order.placedAt))}</small></div>
-                <span className={`status-pill ${order.status}`}>{formatOrderStatus(order.status)}</span>
-                <b>Rs. {order.total.toLocaleString('en-PK')}</b>
-                <Link to={`/account/orders/${order.id}`}>View details <ArrowRight size={13} /></Link>
-              </article>
-            ))}</div>
+            <div className="account-orders">
+              {visibleOrders.map((order) => (
+                <article key={order.id}>
+                  <div><strong>{order.orderNumber}</strong><small>{new Intl.DateTimeFormat('en-PK', { dateStyle: 'medium' }).format(new Date(order.placedAt))}</small></div>
+                  <span className={`status-pill ${order.status}`}>{formatOrderStatus(order.status)}</span>
+                  <b>Rs. {order.total.toLocaleString('en-PK')}</b>
+                  <Link to={`/account/orders/${order.id}`}>View details <ArrowRight size={13} /></Link>
+                </article>
+              ))}
+              {sortedOrders.length > 3 && (
+                <button className="account-show-orders" type="button" onClick={() => setShowAllOrders((show) => !show)}>
+                  {showAllOrders ? 'Show fewer orders' : `Show all ${sortedOrders.length} orders`}
+                  <ChevronDown size={15} className={showAllOrders ? 'is-reversed' : ''} />
+                </button>
+              )}
+            </div>
           )}
       </section>
-      <ProfileSection key={`${user.id}:${user.name}:${user.phone ?? ''}`} name={user.name} phone={user.phone ?? ''} updateProfile={updateProfile} />
+
+      <section className="account-rewards account-dashboard-section" id="rewards">
+        <button className="account-rewards-toggle" type="button" onClick={() => setRewardsOpen((open) => !open)} aria-expanded={rewardsOpen} aria-controls="account-rewards-panel">
+          <span className="account-shortcut-icon"><Gift size={20} /></span>
+          <span><strong>Rewards & loyalty</strong><small>See your points, benefits, and reward activity</small></span>
+          <ChevronDown size={18} className={rewardsOpen ? 'is-reversed' : ''} />
+        </button>
+        <div id="account-rewards-panel" hidden={!rewardsOpen}>{rewardsOpen && <LoyaltyDashboard />}</div>
+      </section>
+
       <AddressBook addresses={addresses} loading={addressesLoading} error={addressesError?.message ?? ''} />
+
+      <section className="account-settings account-dashboard-section" aria-labelledby="account-settings-title">
+        <div className="account-section-title"><div><small>PERSONALISE YOUR ACCOUNT</small><h2 id="account-settings-title">Account settings</h2></div></div>
+        <ProfileSection key={`${user.id}:${user.name}:${user.phone ?? ''}`} name={user.name} phone={user.phone ?? ''} updateProfile={updateProfile} />
+        <PasswordSecuritySection />
+        <div className="account-help-links">
+          <Link to="/contact"><CircleHelp size={18} /><span><strong>Help & support</strong><small>Talk to the Grovia team</small></span><ChevronRight size={17} /></Link>
+          <Link to="/privacy"><ShieldCheck size={18} /><span><strong>Privacy & data</strong><small>How we handle account information</small></span><ChevronRight size={17} /></Link>
+        </div>
+      </section>
     </main>
   )
 }
@@ -317,16 +439,96 @@ function ProfileSection({
   }
 
   return (
-    <section className="profile-section" id="profile">
-      <div className="account-section-title"><div><small>PERSONAL DETAILS</small><h2>Profile settings</h2></div></div>
-      {error && <div className="auth-error" role="alert">{error}</div>}
-      {message && <div className="auth-success" role="status">{message}</div>}
-      <form className="profile-form" onSubmit={(event) => void save(event)}>
-        <label>Full name<input required maxLength={100} value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" /></label>
-        <label>Phone number<input maxLength={30} value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} autoComplete="tel" /></label>
-        <button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button>
-      </form>
-    </section>
+    <details className="account-disclosure account-profile-disclosure" id="profile">
+      <summary>
+        <span className="account-disclosure-title"><UserRound size={19} /><span><strong>Profile information</strong><small>Update your name and phone number</small></span></span>
+        <ChevronDown size={18} />
+      </summary>
+      <div className="account-disclosure-body">
+        {error && <div className="auth-error" role="alert">{error}</div>}
+        {message && <div className="auth-success" role="status">{message}</div>}
+        <form className="profile-form" onSubmit={(event) => void save(event)}>
+          <label>Full name<input required maxLength={100} value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" /></label>
+          <label>Phone number<input type="tel" maxLength={30} value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} autoComplete="tel" /></label>
+          <button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save profile'}</button>
+        </form>
+      </div>
+    </details>
+  )
+}
+
+function PasswordSecuritySection() {
+  const { user, changePassword } = useAuth()
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmation, setConfirmation] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [resetBusy, setResetBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  const updatePassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (password !== confirmation) {
+      setError('Your new password entries do not match.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      await changePassword({
+        current_password: currentPassword,
+        password,
+        password_confirmation: confirmation,
+      })
+      setCurrentPassword('')
+      setPassword('')
+      setConfirmation('')
+      setMessage('Your password has been updated.')
+    } catch (updateError) {
+      setError(updateError instanceof Error ? updateError.message : 'Your password could not be updated.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const requestPasswordReset = async () => {
+    if (!user) return
+    setResetBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await api.auth.forgotPassword(user.email)
+      setMessage(result.message)
+    } catch (resetError) {
+      setError(resetError instanceof Error ? resetError.message : 'A password reset link could not be sent.')
+    } finally {
+      setResetBusy(false)
+    }
+  }
+
+  return (
+    <details className="account-disclosure">
+      <summary>
+        <span className="account-disclosure-title"><LockKeyhole size={19} /><span><strong>Password & security</strong><small>Change the password for your Grovia account</small></span></span>
+        <ChevronDown size={18} />
+      </summary>
+      <div className="account-disclosure-body">
+        <p className="account-security-note"><ShieldCheck size={16} /> Your current password is required before it can be changed.</p>
+        {error && <div className="auth-error" role="alert">{error}</div>}
+        {message && <div className="auth-success" role="status">{message}</div>}
+        <form className="account-password-form" onSubmit={(event) => void updatePassword(event)}>
+          <label>Current password<input required type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /></label>
+          <label>New password<input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+          <label>Confirm new password<input required minLength={8} type="password" autoComplete="new-password" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></label>
+          <button type="submit" disabled={busy}>{busy ? 'Updating…' : 'Update password'}</button>
+        </form>
+        <button className="account-password-reset" type="button" onClick={() => void requestPasswordReset()} disabled={resetBusy}>
+          {resetBusy ? 'Sending reset link…' : 'Forgot your current password? Email me a reset link.'}
+        </button>
+      </div>
+    </details>
   )
 }
 
@@ -335,6 +537,9 @@ function AddressBook({ addresses, loading, error: loadError }: { addresses: Addr
   const { user } = useAuth()
   const [form, setForm] = useState<AddressInput>(emptyAddress)
   const [editingId, setEditingId] = useState<number | null>(null)
+  const [formOpen, setFormOpen] = useState(false)
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null)
+  const [removingId, setRemovingId] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -354,6 +559,7 @@ function AddressBook({ addresses, loading, error: loadError }: { addresses: Addr
       setMessage(editingId ? 'Address updated.' : 'Address saved.')
       setForm(emptyAddress)
       setEditingId(null)
+      setFormOpen(false)
       await queryClient.invalidateQueries({ queryKey: ['addresses', user?.id] })
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'This address could not be saved.')
@@ -364,6 +570,8 @@ function AddressBook({ addresses, loading, error: loadError }: { addresses: Addr
 
   const editAddress = (address: Address) => {
     setEditingId(address.id)
+    setFormOpen(true)
+    setDeleteConfirmId(null)
     setForm({
       label: address.label ?? 'Home',
       recipient_name: address.recipientName,
@@ -381,37 +589,81 @@ function AddressBook({ addresses, loading, error: loadError }: { addresses: Addr
   const deleteAddress = async (id: number) => {
     setError('')
     setMessage('')
+    setRemovingId(id)
     try {
       await api.addresses.remove(id)
       await queryClient.invalidateQueries({ queryKey: ['addresses', user?.id] })
+      setDeleteConfirmId(null)
       if (editingId === id) {
         setEditingId(null)
         setForm(emptyAddress)
+        setFormOpen(false)
       }
       setMessage('Address removed.')
     } catch (removeError) {
       setError(removeError instanceof Error ? removeError.message : 'This address could not be removed.')
+    } finally {
+      setRemovingId(null)
     }
   }
 
+  const toggleAddressForm = () => {
+    setError('')
+    setMessage('')
+    setDeleteConfirmId(null)
+    if (formOpen && editingId === null) {
+      setFormOpen(false)
+      return
+    }
+    setEditingId(null)
+    setForm(emptyAddress)
+    setFormOpen(true)
+  }
+
   return (
-    <section className="address-book" id="addresses">
-      <div className="account-section-title"><div><small>DELIVERY PREFERENCES</small><h2>Saved addresses</h2></div></div>
+    <section className="address-book account-dashboard-section" id="addresses">
+      <div className="account-section-title">
+        <div><small>DELIVERY PREFERENCES</small><h2>Saved addresses</h2></div>
+        <button className="account-action-link" type="button" onClick={toggleAddressForm} aria-expanded={formOpen} aria-controls="address-entry-form">
+          <Plus size={15} /> {formOpen && editingId === null ? 'Close form' : 'Add address'}
+        </button>
+      </div>
       {(error || loadError) && <div className="auth-error" role="alert">{error || `Could not load addresses: ${loadError}`}</div>}
       {message && <div className="auth-success" role="status">{message}</div>}
       {loading ? <p className="address-empty">Loading saved addresses…</p>
-        : addresses.length === 0 ? <p className="address-empty">No saved addresses yet. Add one to make your next checkout quicker.</p>
+        : addresses.length === 0 ? (
+          <div className="account-address-empty">
+            <span><MapPin size={20} /></span>
+            <div><strong>No saved delivery addresses yet</strong><p>Add a trusted delivery place to make checkout quicker.</p></div>
+            <button type="button" onClick={toggleAddressForm}>Add your first address <ArrowRight size={14} /></button>
+          </div>
+        )
         : <div className="saved-address-grid">{addresses.map((address) => (
-          <article key={address.id}>
+          <article key={address.id} className="account-address-card">
             <div className="saved-address-icon"><MapPin size={17} /></div>
-            <div><strong>{address.label ?? 'Address'}</strong><p>{address.recipientName} · {address.phone}<br />{address.addressLine}<br />{address.area}, {address.city}{address.postalCode ? ` ${address.postalCode}` : ''}</p></div>
-            <div className="saved-address-actions">
-              <button type="button" onClick={() => editAddress(address)} aria-label={`Edit ${address.label ?? 'saved'} address`}><Pencil size={14} /> Edit</button>
-              <button type="button" onClick={() => void deleteAddress(address.id)} aria-label={`Delete ${address.label ?? 'saved'} address`}><Trash2 size={14} /> Remove</button>
+            <div className="account-address-copy">
+              <div className="account-address-heading">
+                <strong>{address.label ?? 'Address'}</strong>
+                {address.isDefault && <span className="account-address-default">Default</span>}
+              </div>
+              <p>{address.recipientName} · {address.phone}<br />{address.addressLine}<br />{address.area}, {address.city}{address.postalCode ? ` ${address.postalCode}` : ''}</p>
+              <div className="saved-address-actions">
+                <button type="button" onClick={() => editAddress(address)} aria-label={`Edit ${address.label ?? 'saved'} address`}><Pencil size={14} /> Edit</button>
+                <button type="button" onClick={() => { setError(''); setDeleteConfirmId((current) => current === address.id ? null : address.id) }} aria-label={`Remove ${address.label ?? 'saved'} address`}><Trash2 size={14} /> Remove</button>
+              </div>
+              {deleteConfirmId === address.id && (
+                <div className="account-address-confirm" role="group" aria-label={`Confirm removal of ${address.label ?? 'saved'} address`}>
+                  <span>Remove this address?</span>
+                  <button type="button" onClick={() => void deleteAddress(address.id)} disabled={removingId === address.id}>
+                    {removingId === address.id ? 'Removing…' : 'Yes, remove'}
+                  </button>
+                  <button type="button" onClick={() => setDeleteConfirmId(null)}>Keep it</button>
+                </div>
+              )}
             </div>
           </article>
         ))}</div>}
-      <form className="address-form" onSubmit={(event) => void saveAddress(event)}>
+      {formOpen && <form className="address-form" id="address-entry-form" onSubmit={(event) => void saveAddress(event)}>
         <h3>{editingId ? 'Edit address' : 'Add a delivery address'}</h3>
         <div className="address-form-grid">
           <label>Address label<input required maxLength={40} value={form.label ?? ''} onChange={(event) => updateForm('label', event.target.value)} placeholder="Home, work..." /></label>
@@ -425,9 +677,9 @@ function AddressBook({ addresses, loading, error: loadError }: { addresses: Addr
         </div>
         <div className="address-form-actions">
           <button type="submit" disabled={busy}>{busy ? 'Saving…' : editingId ? <><Check size={15} /> Save changes</> : <><Plus size={15} /> Save address</>}</button>
-          {editingId && <button type="button" onClick={() => { setEditingId(null); setForm(emptyAddress); setError(''); setMessage('') }}>Cancel</button>}
+          <button type="button" onClick={() => { setEditingId(null); setForm(emptyAddress); setFormOpen(false); setError(''); setMessage('') }}>Cancel</button>
         </div>
-      </form>
+      </form>}
     </section>
   )
 }

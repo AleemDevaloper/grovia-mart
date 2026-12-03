@@ -4716,7 +4716,7 @@
   font-size: 11px;
 }
 
-.account-page > section:not(.profile-section):not(.address-book) {
+.account-page > section:not(.profile-section):not(.address-book):not(.account-dashboard-section) {
   display: grid;
   gap: 14px;
 }
