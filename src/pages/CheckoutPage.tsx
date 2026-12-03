@@ -6,6 +6,7 @@ import { useAuth } from '../auth/useAuth'
 import { useAddresses } from '../hooks/useAccount'
 import { useStorefrontSettings } from '../hooks/useCatalog'
 import { ApiError, api } from '../lib/api'
+import { getCurrentDeliveryLocation, getLocationErrorMessage } from '../lib/geolocation'
 import { useStore } from '../store'
 import { handleImageFallback } from '../utils/imageFallback'
 import { getPakistanDateString } from '../utils/date'
@@ -175,28 +176,16 @@ export function CheckoutPage() {
     setLocationError('')
   }
 
-  const requestDeliveryLocation = () => {
+  const requestDeliveryLocation = async () => {
     setLocationError('')
-    if (!navigator.geolocation) {
-      setLocationState('error')
-      setLocationError('Location sharing is not available in this browser. You can still enter your address manually.')
-      return
-    }
-
     setLocationState('loading')
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setDeliveryPin({ latitude: coords.latitude, longitude: coords.longitude })
-        setLocationState('idle')
-      },
-      (locationFailure) => {
-        setLocationState('error')
-        setLocationError(locationFailure.code === locationFailure.PERMISSION_DENIED
-          ? 'Location permission was not granted. You can still enter your address manually.'
-          : 'We could not get your location. Check your device settings or enter your address manually.')
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-    )
+    try {
+      setDeliveryPin(await getCurrentDeliveryLocation())
+      setLocationState('idle')
+    } catch (error) {
+      setLocationState('error')
+      setLocationError(getLocationErrorMessage(error, 'checkout'))
+    }
   }
 
   const continueToPayment = (event: FormEvent<HTMLFormElement>) => {

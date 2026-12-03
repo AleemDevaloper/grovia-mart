@@ -6,6 +6,7 @@ export type AuthContextValue = {
   loading: boolean
   isStaff: boolean
   login: (email: string, password: string) => Promise<User>
+  loginWithOtp: (input: { challenge_id: string; code: string }) => Promise<User>
   register: (input: {
     name: string
     email: string

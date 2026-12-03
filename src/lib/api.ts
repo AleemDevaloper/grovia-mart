@@ -277,6 +277,14 @@ export const api = {
   auth: {
     login: (email: string, password: string) =>
       request<{ user: User; token: string }>('/auth/login', { method: 'POST', body: { email, password }, auth: false }),
+    loginWithOtp: (input: { challenge_id: string; code: string }) =>
+      request<{ user: User; token: string }>('/auth/otp/verify', { method: 'POST', body: input, auth: false }),
+    requestOtp: (identifier: string) =>
+      request<{ challenge_id: string; message: string }>('/auth/otp/request', { method: 'POST', body: { identifier }, auth: false }),
+    requestEmailVerification: () =>
+      request<{ challenge_id: string; message: string }>('/auth/otp/email/request', { method: 'POST' }),
+    verifyEmail: (input: { challenge_id: string; code: string }) =>
+      request<{ user: User; message: string }>('/auth/otp/email/verify', { method: 'POST', body: input }),
     register: (input: { name: string; email: string; password: string; password_confirmation: string; phone?: string; referral_code?: string }) =>
       request<{ user: User; token: string }>('/auth/register', { method: 'POST', body: input, auth: false }),
     me: () => request<{ user: User }>('/auth/me'),

@@ -41,8 +41,8 @@ const pages: Record<string, { eyebrow: string; title: string; intro: string; sec
     title: 'Privacy policy.',
     intro: 'This page describes how Grovia Mart collects, uses and protects customer information.',
     sections: [
-      { title: 'Information collected', body: 'We collect account, delivery, order, payment-status and customer-support information necessary to operate the service.' },
-      { title: 'How information is used', body: 'Information is used for order fulfilment, account access, fraud prevention, support, delivery and relevant service communications.' },
+      { title: 'Information collected', body: 'We collect account, delivery, order, payment-status and customer-support information necessary to operate the service. Precise location is requested only after you choose to share it.' },
+      { title: 'How information is used', body: 'Information is used for order fulfilment, account access, fraud prevention, support, delivery and relevant service communications. A one-time location pin is shared with the delivery team only when you choose to attach it to an order; Grovia does not track location in the background.' },
       { title: 'Data protection', body: 'Sensitive operations use authenticated access, server-side authorization and carefully scoped permissions. Secrets remain on the Laravel server, never in the browser.' },
     ],
   },

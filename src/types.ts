@@ -14,6 +14,7 @@ export type User = {
   name: string
   email: string
   phone: string | null
+  emailVerifiedAt?: string | null
   role: Role
   isActive: boolean
   createdAt: string

@@ -66,6 +66,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result.user
   }, [applyUser])
 
+  const loginWithOtp = useCallback(async (input: { challenge_id: string; code: string }) => {
+    const result = await api.auth.loginWithOtp(input)
+    setToken(result.token)
+    applyUser(result.user)
+    return result.user
+  }, [applyUser])
+
   const register = useCallback(async (input: {
     name: string
     email: string
@@ -115,13 +122,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       isStaff: Boolean(user && STAFF_ROLES.includes(user.role as (typeof STAFF_ROLES)[number])),
       login,
+      loginWithOtp,
       register,
       logout,
       updateProfile,
       changePassword,
       refresh,
     }),
-    [user, loading, login, register, logout, updateProfile, changePassword, refresh],
+    [user, loading, login, loginWithOtp, register, logout, updateProfile, changePassword, refresh],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

@@ -22,6 +22,7 @@ import { useCategories, useDebouncedValue, useStorefrontSettings } from '../hook
 import { useWishlist } from '../hooks/useWishlist'
 import { api } from '../lib/api'
 import { money } from '../lib/format'
+import { getCurrentDeliveryLocation, getLocationErrorMessage } from '../lib/geolocation'
 import { cartCount, useStore } from '../store'
 import { handleImageFallback } from '../utils/imageFallback'
 import { publicAssetUrl } from '../utils/publicAssetUrl'
@@ -220,27 +221,16 @@ export function Header() {
     prepareLocationGuide()
   }
 
-  const requestCurrentLocation = () => {
+  const requestCurrentLocation = async () => {
     setLocationError('')
-    if (!navigator.geolocation) {
-      setLocationError('Location sharing is not available in this browser. You can still enter your address at checkout.')
-      return
-    }
-
     setLocationLoading(true)
-    navigator.geolocation.getCurrentPosition(
-      ({ coords }) => {
-        setDeliveryPin({ latitude: coords.latitude, longitude: coords.longitude })
-        setLocationLoading(false)
-      },
-      (error) => {
-        setLocationLoading(false)
-        setLocationError(error.code === error.PERMISSION_DENIED
-          ? 'Location permission was not granted. You can still enter your address at checkout.'
-          : 'We could not get your location. Check your device settings and try again.')
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-    )
+    try {
+      setDeliveryPin(await getCurrentDeliveryLocation())
+    } catch (error) {
+      setLocationError(getLocationErrorMessage(error, 'header'))
+    } finally {
+      setLocationLoading(false)
+    }
   }
 
   const isAppleMobile = /iPhone|iPad|iPod/i.test(navigator.userAgent)
@@ -583,7 +573,7 @@ export function Header() {
               </div>
               <span className="eyebrow">Your Grovia delivery</span>
               <h2 id="location-guide-title">Set your delivery location.</h2>
-              <p>Check whether your neighborhood is in a delivery area. You can also add an optional map pin for your driver.</p>
+              <p>Choose your delivery area and, if you allow it, share a precise one-time location pin for your driver. Grovia does not track your location in the background.</p>
               {deliveryZonesQuery.isError ? (
                 <div className="location-guide__error" role="alert">
                   <span>Delivery areas could not be loaded.</span>
@@ -618,7 +608,7 @@ export function Header() {
               )}
               {deliveryPin && (
                 <p className="location-guide__status" role="status">
-                  Map pin ready for checkout.
+                  Your current location pin is ready for checkout. Select your delivery area above to check service availability.
                 </p>
               )}
               {locationError && <p className="install-guide__error" role="alert">{locationError}</p>}

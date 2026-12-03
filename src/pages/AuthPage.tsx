@@ -10,7 +10,7 @@ import { api } from '../lib/api'
 import type { Address, AddressInput } from '../types'
 import { LoyaltyDashboard } from '../components/LoyaltyDashboard'
 
-type Mode = 'sign-in' | 'sign-up' | 'reset' | 'set-password'
+type Mode = 'sign-in' | 'sign-up' | 'reset' | 'set-password' | 'otp-request' | 'otp-verify'
 
 const emptyAddress: AddressInput = {
   label: 'Home',
@@ -29,14 +29,18 @@ export function AuthPage() {
   const resetToken = searchParams.get('token') ?? ''
   const [mode, setMode] = useState<Mode>(() => location.pathname === '/account/reset-password' ? 'set-password' : 'sign-in')
   const [name, setName] = useState('')
+  const [phone, setPhone] = useState('')
   const [referralCode, setReferralCode] = useState('')
   const [email, setEmail] = useState(() => searchParams.get('email') ?? '')
+  const [identifier, setIdentifier] = useState(() => searchParams.get('email') ?? '')
+  const [challengeId, setChallengeId] = useState('')
+  const [otpCode, setOtpCode] = useState('')
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const { user, login, register } = useAuth()
+  const { user, login, loginWithOtp, register } = useAuth()
   const navigate = useNavigate()
 
   const changeMode = (nextMode: Mode) => {
@@ -51,7 +55,16 @@ export function AuthPage() {
     setMessage('')
     setBusy(true)
     try {
-      if (mode === 'reset') {
+      if (mode === 'otp-request') {
+        const result = await api.auth.requestOtp(identifier.trim())
+        setChallengeId(result.challenge_id)
+        setOtpCode('')
+        setMessage(result.message)
+        setMode('otp-verify')
+      } else if (mode === 'otp-verify') {
+        await loginWithOtp({ challenge_id: challengeId, code: otpCode.trim() })
+        navigate('/account')
+      } else if (mode === 'reset') {
         const result = await api.auth.forgotPassword(email.trim())
         setMessage(result.message)
       } else if (mode === 'set-password') {
@@ -69,6 +82,7 @@ export function AuthPage() {
         await register({
           name: name.trim(),
           email: email.trim(),
+          ...(phone.trim() ? { phone: phone.trim() } : {}),
           password,
           password_confirmation: confirmation,
           ...(referralCode.trim() ? { referral_code: referralCode.trim().toUpperCase() } : {}),
@@ -87,6 +101,19 @@ export function AuthPage() {
 
   if (user) return <SignedInAccount />
 
+  const title = mode === 'sign-in' ? 'Welcome back'
+    : mode === 'sign-up' ? 'Join Grovia'
+      : mode === 'set-password' ? 'Choose a new password'
+        : mode === 'otp-request' ? 'Sign in with a code'
+          : mode === 'otp-verify' ? 'Enter your code'
+            : 'Reset your password'
+  const description = mode === 'sign-in' ? 'Sign in to pick up where you left off.'
+    : mode === 'sign-up' ? 'Create an account for a fresher everyday.'
+      : mode === 'set-password' ? 'Set a new password for your Grovia account.'
+        : mode === 'otp-request' ? 'Receive a one-time sign-in code by email or SMS.'
+          : mode === 'otp-verify' ? `Enter the six-digit code sent to ${identifier}.`
+            : 'We’ll send instructions if an account exists for this email.'
+
   return (
     <main className="auth-page">
       <section className="auth-story">
@@ -101,7 +128,7 @@ export function AuthPage() {
       </section>
       <section className="auth-panel">
         <div className="auth-form-wrap">
-          {mode !== 'reset' && mode !== 'set-password' && (
+          {(mode === 'sign-in' || mode === 'sign-up') && (
             <div className="auth-tabs" role="tablist" aria-label="Account access">
               <button type="button" className={mode === 'sign-in' ? 'active' : ''} onClick={() => changeMode('sign-in')} role="tab" aria-selected={mode === 'sign-in'}>Sign in</button>
               <button type="button" className={mode === 'sign-up' ? 'active' : ''} onClick={() => changeMode('sign-up')} role="tab" aria-selected={mode === 'sign-up'}>Create account</button>
@@ -116,18 +143,25 @@ export function AuthPage() {
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.22, ease: 'easeOut' }}
             >
-              <h2>{mode === 'sign-in' ? 'Welcome back' : mode === 'sign-up' ? 'Join Grovia' : mode === 'set-password' ? 'Choose a new password' : 'Reset your password'}</h2>
-              <p>{mode === 'sign-in' ? 'Sign in to pick up where you left off.' : mode === 'sign-up' ? 'Create an account for a fresher everyday.' : mode === 'set-password' ? 'Set a new password for your Grovia account.' : 'We’ll send instructions if an account exists for this email.'}</p>
+              <h2>{title}</h2>
+              <p>{description}</p>
               <div className="integration-notice"><LockKeyhole size={17} /><span><strong>Secure Grovia account</strong><small>Your account is managed by Grovia’s Laravel service.</small></span></div>
               {mode === 'set-password' && !resetToken ? (
                 <div className="auth-error" role="alert">This reset link is incomplete or invalid. Request a new password reset link to continue.</div>
               ) : <form onSubmit={(event) => void submit(event)}>
                 {mode === 'sign-up' && <>
                   <label>Full name<input required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" autoComplete="name" /></label>
+                  <label><span>Phone number <small className="optional-label">(optional)</small></span><input type="tel" maxLength={30} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+92 300 1234567" autoComplete="tel" /></label>
                   <label><span>Referral code <small className="optional-label">(optional)</small></span><input maxLength={20} value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} placeholder="Enter a friend’s code" autoComplete="off" /></label>
                 </>}
-                <label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" /></label>
-                {mode !== 'reset' && (
+                {mode === 'otp-request' ? (
+                  <label>Email or phone number<input required value={identifier} onChange={(event) => setIdentifier(event.target.value)} placeholder="you@example.com or +92 300 1234567" autoComplete="username" /></label>
+                ) : mode === 'otp-verify' ? (
+                  <label>Six-digit code<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={otpCode} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" /></label>
+                ) : (
+                  <label>Email address<input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" autoComplete="email" /></label>
+                )}
+                {(mode === 'sign-in' || mode === 'sign-up' || mode === 'set-password') && (
                   <label>Password<input required minLength={8} type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" autoComplete={mode === 'sign-in' ? 'current-password' : 'new-password'} /></label>
                 )}
                 {(mode === 'sign-up' || mode === 'set-password') && (
@@ -135,9 +169,12 @@ export function AuthPage() {
                 )}
                 {error && <div className="auth-error" role="alert">{error}</div>}
                 {message && <div className="auth-success" role="status">{message}</div>}
-                <button type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'sign-in' ? 'Sign in' : mode === 'sign-up' ? 'Create account' : mode === 'set-password' ? 'Update password' : 'Send reset link'} <ArrowRight size={16} /></button>
+                <button type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'sign-in' ? 'Sign in' : mode === 'sign-up' ? 'Create account' : mode === 'set-password' ? 'Update password' : mode === 'otp-request' ? 'Send sign-in code' : mode === 'otp-verify' ? 'Verify and sign in' : 'Send reset link'} <ArrowRight size={16} /></button>
               </form>}
               {mode === 'sign-in' && <button className="forgot-link" type="button" onClick={() => changeMode('reset')}>Forgot password?</button>}
+              {mode === 'sign-in' && <button className="forgot-link" type="button" onClick={() => changeMode('otp-request')}>Sign in with a one-time code</button>}
+              {(mode === 'otp-request' || mode === 'otp-verify') && <button className="forgot-link" type="button" onClick={() => changeMode('sign-in')}>Back to password sign in</button>}
+              {mode === 'otp-verify' && <button className="forgot-link" type="button" onClick={() => changeMode('otp-request')}>Use a different email or phone</button>}
               {(mode === 'reset' || mode === 'set-password') && <button className="forgot-link" type="button" onClick={() => changeMode(mode === 'set-password' ? 'reset' : 'sign-in')}>{mode === 'set-password' ? 'Request a new reset link' : 'Back to sign in'}</button>}
               <small className="auth-legal">By continuing, you agree to Grovia Mart’s store policies.</small>
             </motion.div>
@@ -163,6 +200,7 @@ function SignedInAccount() {
         <p>{user.email}</p>
         <button type="button" onClick={() => void logout()}>Sign out</button>
       </header>
+      <EmailVerificationSection />
       <LoyaltyDashboard />
       <section>
         <div className="account-section-title"><div><small>YOUR ACTIVITY</small><h2>Recent orders</h2></div><Link to="/shop">Shop groceries <ArrowRight size={15} /></Link></div>
@@ -184,6 +222,67 @@ function SignedInAccount() {
       <ProfileSection key={`${user.id}:${user.name}:${user.phone ?? ''}`} name={user.name} phone={user.phone ?? ''} updateProfile={updateProfile} />
       <AddressBook addresses={addresses} loading={addressesLoading} error={addressesError?.message ?? ''} />
     </main>
+  )
+}
+
+function EmailVerificationSection() {
+  const { user, refresh } = useAuth()
+  const [challengeId, setChallengeId] = useState('')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  if (!user || user.emailVerifiedAt) return null
+
+  const requestCode = async () => {
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await api.auth.requestEmailVerification()
+      setChallengeId(result.challenge_id)
+      setMessage(result.message)
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'We could not send a verification code.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const verify = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    setMessage('')
+    try {
+      const result = await api.auth.verifyEmail({ challenge_id: challengeId, code })
+      setMessage(result.message)
+      await refresh()
+    } catch (verifyError) {
+      setError(verifyError instanceof Error ? verifyError.message : 'This code could not be verified.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="profile-section">
+      <div className="account-section-title"><div><small>ACCOUNT SECURITY</small><h2>Verify your email</h2></div></div>
+      <p>Verify {user.email} to confirm it belongs to you. Grovia only sends codes when you request them.</p>
+      {error && <div className="auth-error" role="alert">{error}</div>}
+      {message && <div className="auth-success" role="status">{message}</div>}
+      {challengeId ? (
+        <form className="profile-form" onSubmit={(event) => void verify(event)}>
+          <label>Six-digit code<input required inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
+          <button type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Verify email'}</button>
+        </form>
+      ) : (
+        <button className="btn btn--primary" type="button" onClick={() => void requestCode()} disabled={busy}>
+          {busy ? 'Sending…' : 'Send verification code'}
+        </button>
+      )}
+    </section>
   )
 }
 
