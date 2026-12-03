@@ -3738,6 +3738,12 @@ p {
   }
 }
 
+@media (min-width: 641px) and (max-width: 760px) {
+  :root {
+    --header-compact: 66px;
+  }
+}
+
 @media (max-width: 640px) {
   :root {
     --gutter: 20px;
