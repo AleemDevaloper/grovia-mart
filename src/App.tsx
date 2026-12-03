@@ -10,6 +10,7 @@ import { WhatsAppSupportButton } from './components/WhatsAppSupport'
 import { ShoppingAssistant } from './components/ShoppingAssistant'
 import { ToastContainer } from './components/ToastContainer'
 import { BrandLoadingScreen } from './components/BrandLoader'
+import { MobileOnboarding } from './components/MobileOnboarding'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { notify } from './lib/toast'
 import { api } from './lib/api'
@@ -192,6 +193,7 @@ export default function App() {
   return (
     <>
       <RouteLoadingBar />
+      <MobileOnboarding />
       {!isAdmin && <Header />}
       <AnimatePresence mode="wait">
         <motion.div

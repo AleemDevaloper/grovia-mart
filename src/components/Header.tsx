@@ -111,11 +111,14 @@ export function Header() {
   useEffect(() => {
     const openSearch = () => setSearchOpen(true)
     const openLocation = prepareLocationGuide
+    const openInstall = () => setInstallGuideOpen(true)
     window.addEventListener('grovia:open-search', openSearch)
     window.addEventListener('grovia:open-location', openLocation)
+    window.addEventListener('grovia:open-install', openInstall)
     return () => {
       window.removeEventListener('grovia:open-search', openSearch)
       window.removeEventListener('grovia:open-location', openLocation)
+      window.removeEventListener('grovia:open-install', openInstall)
     }
   }, [prepareLocationGuide])
 
